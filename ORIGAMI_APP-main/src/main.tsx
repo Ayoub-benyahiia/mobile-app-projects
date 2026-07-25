@@ -24,10 +24,12 @@ root.render(
 );
 
 // Initialize storage and then render the app
-storage.init().then(() => {
+storage.init().catch((err) => {
+  console.error('Storage init failed, rendering app anyway:', err);
+}).finally(() => {
   root.render(
     <StrictMode>
       <App />
     </StrictMode>
   );
-}).catch(console.error);
+});

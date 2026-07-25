@@ -22,6 +22,10 @@ export function ActivityHeatmap() {
   const weeks: any[][] = [];
   let currentWeek: any[] = [];
   
+  if (!heatmap || heatmap.length === 0) {
+    return <div className="w-full py-2" />;
+  }
+
   const firstDay = heatmap[0].dayOfWeek;
   for (let i = 0; i < firstDay; i++) {
     currentWeek.push(null);

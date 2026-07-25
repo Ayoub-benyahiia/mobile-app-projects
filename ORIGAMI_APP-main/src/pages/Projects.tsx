@@ -15,13 +15,13 @@ export function Projects() {
   const { patterns } = usePatterns();
   const [showAchievements, setShowAchievements] = useState(false);
 
-  const favoritePatterns = patterns.filter(p => data.favorites.includes(p.id));
+  const favoritePatterns = patterns.filter(p => (data.favorites ?? []).includes(p.id));
   
   const inProgressPatterns = patterns.filter(
-    p => data.progress[p.id] && !data.progress[p.id].completed
+    p => (data.progress ?? {})[p.id] && !(data.progress ?? {})[p.id].completed
   );
 
-  const completedList = (Object.values(data.progress) as UserProgress[])
+  const completedList = (Object.values(data.progress ?? {}) as UserProgress[])
     .filter(p => p.completed)
     .sort((a, b) => (b.completedDate || 0) - (a.completedDate || 0));
 
@@ -61,7 +61,7 @@ export function Projects() {
               <div>
                  <p className="font-bold text-sm text-ink">Achievements</p>
                  <p className="text-[10px] uppercase tracking-widest text-ink-light font-bold mt-1">
-                   {Object.keys(achievements.unlockedDates).length} / {ACHIEVEMENTS.length} Unlocked
+                   {Object.keys(achievements?.unlockedDates ?? {}).length} / {ACHIEVEMENTS.length} Unlocked
                  </p>
               </div>
             </div>
@@ -78,7 +78,7 @@ export function Projects() {
               >
                 <div className="p-5 pt-0 grid grid-cols-1 gap-4 border-t border-crease-light">
                    {ACHIEVEMENTS.map((ach) => {
-                     const isUnlocked = !!achievements.unlockedDates[ach.id];
+                     const isUnlocked = !!achievements?.unlockedDates?.[ach.id];
                      const unlockDate = isUnlocked ? new Date(achievements.unlockedDates[ach.id]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
                      return (
                        <div key={ach.id} className={cn("p-4 rounded-2xl border flex items-center space-x-4 transition-all", isUnlocked ? "bg-paper border-accent/20 shadow-sm" : "bg-transparent border-transparent opacity-60 grayscale")}>

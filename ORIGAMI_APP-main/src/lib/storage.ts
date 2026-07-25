@@ -45,18 +45,22 @@ class StorageManager {
     } catch (error) {
       console.error('Failed to initialize IndexedDB storage:', error);
       // Fallback: Populate cache from localStorage if IDB fails entirely
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith('oristep')) {
-          const val = localStorage.getItem(k);
-          if (val) {
-            try {
-              this.cache.set(k, JSON.parse(val));
-            } catch {
-              this.cache.set(k, val);
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('oristep')) {
+            const val = localStorage.getItem(k);
+            if (val) {
+              try {
+                this.cache.set(k, JSON.parse(val));
+              } catch {
+                this.cache.set(k, val);
+              }
             }
           }
         }
+      } catch (lsError) {
+        console.error('Failed to fallback to localStorage:', lsError);
       }
     }
     
