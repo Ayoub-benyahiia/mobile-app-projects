@@ -41,7 +41,7 @@ export function LessonPage() {
     return <Navigate to="/academy" replace />;
   }
 
-  const isCompleted = academy?.completedLessons.includes(lesson.id);
+  const isCompleted = academy?.completedLessons?.includes(lesson.id);
 
   return (
     <LessonReader 

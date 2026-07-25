@@ -16,7 +16,7 @@ export function Home() {
   const toggleFavorite = useProgressStore(state => state.toggleFavorite);
   const { patterns, isLoading } = usePatterns();
   
-  const inProgressList = (Object.values(data.progress) as UserProgress[])
+  const inProgressList = (Object.values(data.progress ?? {}) as UserProgress[])
     .filter(p => !p.completed)
     .sort((a, b) => b.lastAccessed - a.lastAccessed);
     
@@ -25,7 +25,7 @@ export function Home() {
     ? patterns.find(p => p.id === currentProject.patternId) 
     : null;
 
-  const completedList = (Object.values(data.progress) as UserProgress[])
+  const completedList = (Object.values(data.progress ?? {}) as UserProgress[])
     .filter(p => p.completed)
     .sort((a, b) => (b.completedDate || 0) - (a.completedDate || 0));
 
@@ -56,7 +56,7 @@ export function Home() {
     return [candidates[dayNumber % candidates.length], candidates[(dayNumber + 1) % candidates.length]];
   }, [patterns]);
 
-  const isDailyCompleted = dailyFoldPattern && data.progress[dailyFoldPattern.id]?.completed;
+  const isDailyCompleted = dailyFoldPattern && (data.progress ?? {})[dailyFoldPattern.id]?.completed;
   const targetDailyFold = isDailyCompleted ? altDailyFoldPattern : dailyFoldPattern;
 
   const [streakStats, setStreakStats] = useState(() => {
@@ -183,7 +183,7 @@ export function Home() {
                 to={`/fold/${targetDailyFold.slug}`}
                 className="w-full flex items-center justify-center py-4 bg-ink text-paper-light rounded-[1.5rem] font-bold tracking-widest uppercase text-xs shadow-md hover:bg-ink-dark active:scale-[0.98] transition-all"
               >
-                {data.progress[targetDailyFold.id] && data.progress[targetDailyFold.id].currentStepIndex > 0 && !data.progress[targetDailyFold.id].completed ? "Continue Folding" : "Start Folding"}
+                {(data.progress ?? {})[targetDailyFold.id] && (data.progress ?? {})[targetDailyFold.id].currentStepIndex > 0 && !(data.progress ?? {})[targetDailyFold.id].completed ? "Continue Folding" : "Start Folding"}
               </Link>
             </div>
           </div>
@@ -252,7 +252,7 @@ export function Home() {
                  key={pattern.id} 
                  pattern={pattern} 
                  completed={true}
-                 isFavorite={data.favorites.includes(pattern.id)}
+                 isFavorite={(data.favorites ?? []).includes(pattern.id)}
                  onToggleFavorite={() => toggleFavorite(pattern.id)}
                />
              ))}
@@ -267,7 +267,7 @@ export function Home() {
             <PatternCard 
               key={pattern.id} 
               pattern={pattern}
-              isFavorite={data.favorites.includes(pattern.id)}
+              isFavorite={(data.favorites ?? []).includes(pattern.id)}
               onToggleFavorite={() => toggleFavorite(pattern.id)}
             />
           ))}

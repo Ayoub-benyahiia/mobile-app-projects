@@ -41,7 +41,7 @@ export function QuizPage() {
     return <Navigate to="/academy" replace />;
   }
 
-  const bestScore = academy?.quizScores[quiz.id] || 0;
+  const bestScore = academy?.quizScores?.[quiz.id] || 0;
   const xpReward = typeof quiz.xp === 'number' ? quiz.xp : (quiz.xpReward || 100);
 
   return (

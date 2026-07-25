@@ -40,8 +40,8 @@ export function PatternDetail() {
     );
   }
 
-  const isFavorite = data.favorites.includes(pattern.id);
-  const progress = data.progress[pattern.id];
+  const isFavorite = (data.favorites ?? []).includes(pattern.id);
+  const progress = (data.progress ?? {})[pattern.id];
   const hasProgress = progress && !progress.completed && progress.currentStepIndex > 0;
   const isCompleted = progress?.completed;
 

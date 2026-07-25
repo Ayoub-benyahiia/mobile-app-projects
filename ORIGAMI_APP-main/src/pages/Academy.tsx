@@ -119,7 +119,7 @@ export function Academy() {
             {/* Lessons List */}
             <div className="grid gap-4 mt-4 pb-8">
               {filteredLessons.map((lesson, idx) => {
-                const isCompleted = academy?.completedLessons.includes(lesson.id);
+                const isCompleted = academy?.completedLessons?.includes(lesson.id);
                 return (
                   <motion.div
                     initial={{ opacity: 0, y: 10 }}
@@ -170,7 +170,7 @@ export function Academy() {
             className="grid gap-4 mt-2 pb-8"
           >
             {quizzes.map((quiz, idx) => {
-              const bestScore = academy?.quizScores[quiz.id] || 0;
+              const bestScore = academy?.quizScores?.[quiz.id] || 0;
               const totalQuestions = (Array.isArray(quiz.questions) && quiz.questions.length > 0)
                 ? quiz.questions.length
                 : ((quiz.question || (quiz as any).text || quiz.title) ? 1 : 0);

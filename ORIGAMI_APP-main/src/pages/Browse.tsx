@@ -278,7 +278,7 @@ export function Browse() {
                     pattern={pattern} 
                     completed={prog?.completed}
                     progressPercentage={progressPercentage}
-                    isFavorite={data.favorites.includes(pattern.id)}
+                    isFavorite={(data.favorites ?? []).includes(pattern.id)}
                     onToggleFavorite={() => toggleFavorite(pattern.id)}
                     showActions={true}
                   />
