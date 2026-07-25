@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import DOMPurify from 'dompurify';
 import { Lesson } from '../../types';
 import { Clock, CheckCircle, ChevronLeft, BookOpen, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -20,7 +21,7 @@ const renderContent = (content: string) => {
     .replace(/`(.*?)`/gim, '<code class="bg-paper border border-crease px-1 py-0.5 rounded text-sm">$1</code>')
     .replace(/^\* (.*$)/gim, '<li class="ml-4 list-disc">$1</li>')
     .replace(/\n\n/gim, '<br/><br/>');
-  return { __html: html };
+  return { __html: DOMPurify.sanitize(html) };
 };
 
 export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderProps) {

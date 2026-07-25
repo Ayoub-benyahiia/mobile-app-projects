@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import DOMPurify from 'dompurify';
 import { fetchPrivacyPolicy } from '../services/patternService';
 
 function StaticPolicy() {
@@ -192,7 +193,7 @@ export function PrivacyPolicyContent() {
     return (
       <div 
         className="space-y-6 prose prose-sm max-w-none text-ink pb-32" 
-        dangerouslySetInnerHTML={{ __html: dynamicPolicy }} 
+        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(dynamicPolicy) }} 
       />
     );
   }
