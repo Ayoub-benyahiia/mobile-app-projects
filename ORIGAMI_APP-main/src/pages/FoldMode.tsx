@@ -171,6 +171,7 @@ export function FoldMode() {
   const [steps, setSteps] = useState<OrigamiStep[]>(pattern?.steps || []);
   const [isLoadingSteps, setIsLoadingSteps] = useState(pattern && !pattern.steps ? true : false);
   const [timeElapsed, setTimeElapsed] = useState(0);
+  const [stepImgError, setStepImgError] = useState(false);
 
 
   // ── Auto-advance timer state ────────────────────────────────────────────────
@@ -392,8 +393,13 @@ export function FoldMode() {
               <div className="w-full aspect-[4/3] rounded-[2rem] bg-paper shadow-sm border border-crease-light relative flex flex-col overflow-hidden shrink-0">
                 <div className="relative w-full h-full flex flex-col items-center justify-center">
                    <div className="absolute inset-0 opacity-[0.25]" style={{ background: step.diagramPlaceholder || pattern.imagePlaceholder }} />
-                   {stepImg && (
-                     <img src={stepImg} alt={step.title || pattern.title} className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
+                   {Boolean(stepImg && !stepImgError) && (
+                     <img 
+                       src={stepImg} 
+                       alt={step.title || pattern.title} 
+                       className="absolute inset-0 w-full h-full object-cover pointer-events-none" 
+                       onError={() => setStepImgError(true)}
+                     />
                    )}
                    <div className="absolute inset-0 bg-gradient-to-t from-paper/40 via-transparent to-transparent pointer-events-none" />
   

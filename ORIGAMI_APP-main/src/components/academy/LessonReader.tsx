@@ -27,6 +27,7 @@ const renderContent = (content: string) => {
 export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderProps) {
   const navigate = useNavigate();
   const [completing, setCompleting] = useState(false);
+  const [coverImgError, setCoverImgError] = useState(false);
 
   const handleComplete = () => {
     if (isCompleted) return;
@@ -50,12 +51,13 @@ export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderPr
         <span className="ml-2 font-semibold text-ink truncate flex-1">{lesson.title}</span>
       </div>
 
-      {lesson.imageUrl || lesson.coverImage ? (
+      {Boolean((lesson.imageUrl || lesson.coverImage) && !coverImgError) ? (
         <div className="w-full h-48 md:h-64 overflow-hidden relative">
           <img 
             src={lesson.imageUrl || lesson.coverImage} 
             alt={lesson.title} 
             className="w-full h-full object-cover"
+            onError={() => setCoverImgError(true)}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
           <div className="absolute bottom-4 left-4 right-4">

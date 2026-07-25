@@ -59,6 +59,9 @@ export function Home() {
   const isDailyCompleted = dailyFoldPattern && (data.progress ?? {})[dailyFoldPattern.id]?.completed;
   const targetDailyFold = isDailyCompleted ? altDailyFoldPattern : dailyFoldPattern;
 
+  const [dailyImgError, setDailyImgError] = useState(false);
+  const [currentImgError, setCurrentImgError] = useState(false);
+
   const [streakStats, setStreakStats] = useState(() => {
     const dates = storage.getItem<string[]>('oristep:activityDates', []);
     return calculateStreak(dates);
@@ -143,12 +146,13 @@ export function Home() {
               className="w-full aspect-[4/3] rounded-[2rem] mb-5 relative overflow-hidden"
               style={{ background: targetDailyFold.imagePlaceholder }}
             >
-              {(targetDailyFold.thumbnail || targetDailyFold.imageUrl) && (
+              {Boolean((targetDailyFold.thumbnail || targetDailyFold.imageUrl) && !dailyImgError) && (
                 <img 
                   src={targetDailyFold.thumbnail || targetDailyFold.imageUrl} 
                   alt={targetDailyFold.title} 
                   className="absolute inset-0 w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal opacity-90" 
                   loading="lazy" 
+                  onError={() => setDailyImgError(true)}
                 />
               )}
             </div>
@@ -204,12 +208,13 @@ export function Home() {
                 className="w-16 h-16 rounded-2xl shrink-0 opacity-80 relative overflow-hidden" 
                 style={{ background: currentPattern.imagePlaceholder }}
               >
-                {(currentPattern.thumbnail || currentPattern.imageUrl) && (
+                {Boolean((currentPattern.thumbnail || currentPattern.imageUrl) && !currentImgError) && (
                   <img 
                     src={currentPattern.thumbnail || currentPattern.imageUrl} 
                     alt={currentPattern.title} 
                     className="absolute inset-0 w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal opacity-90" 
                     loading="lazy" 
+                    onError={() => setCurrentImgError(true)}
                   />
                 )}
               </div>

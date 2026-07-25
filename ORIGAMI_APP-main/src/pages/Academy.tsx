@@ -16,6 +16,7 @@ export function Academy() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failedLessonImages, setFailedLessonImages] = useState<Record<string, boolean>>({});
 
   const categories: { label: string, value: LessonCategory | 'ALL' }[] = [
     { label: 'All', value: 'ALL' },
@@ -120,6 +121,8 @@ export function Academy() {
             <div className="grid gap-4 mt-4 pb-8">
               {filteredLessons.map((lesson, idx) => {
                 const isCompleted = academy?.completedLessons?.includes(lesson.id);
+                const hasImage = Boolean((lesson.imageUrl || lesson.coverImage) && !failedLessonImages[lesson.id]);
+
                 return (
                   <motion.div
                     initial={{ opacity: 0, y: 10 }}
@@ -130,9 +133,14 @@ export function Academy() {
                     className="relative overflow-hidden bg-paper rounded-2xl border border-crease p-4 cursor-pointer hover:border-accent/50 transition-colors shadow-sm"
                   >
                     <div className="flex space-x-4">
-                      {lesson.imageUrl || lesson.coverImage ? (
+                      {hasImage ? (
                         <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0">
-                          <img src={lesson.imageUrl || lesson.coverImage} alt={lesson.title} className="w-full h-full object-cover" />
+                          <img 
+                            src={lesson.imageUrl || lesson.coverImage} 
+                            alt={lesson.title} 
+                            className="w-full h-full object-cover" 
+                            onError={() => setFailedLessonImages(prev => ({ ...prev, [lesson.id]: true }))}
+                          />
                         </div>
                       ) : (
                         <div className="w-20 h-20 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
