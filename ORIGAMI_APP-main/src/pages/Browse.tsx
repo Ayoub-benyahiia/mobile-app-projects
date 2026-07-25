@@ -47,7 +47,7 @@ export function Browse() {
         p.title.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
-        p.tags.some(t => t.toLowerCase().includes(q))
+        (p.tags ?? []).some(t => t.toLowerCase().includes(q))
       );
     }
     // Paper stash pre-filter (from PaperStash "Find Patterns for this Paper")

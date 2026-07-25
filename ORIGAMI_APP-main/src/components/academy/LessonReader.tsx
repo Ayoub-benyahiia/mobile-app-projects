@@ -60,7 +60,7 @@ export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderPr
           <div className="absolute bottom-4 left-4 right-4">
             <div className="flex items-center space-x-2 mb-2">
               <span className="text-[10px] uppercase tracking-wider font-bold bg-accent/90 text-white px-2 py-1 rounded">
-                {lesson.category.replace('_', ' ')}
+                {(lesson.category ?? '').replace('_', ' ')}
               </span>
               <div className="flex items-center text-white/90 text-xs font-medium">
                 <Clock className="w-3.5 h-3.5 mr-1" />
@@ -75,7 +75,7 @@ export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderPr
           <div className="flex items-start justify-between mb-4">
             <div className="flex items-center space-x-2">
               <span className="text-[10px] uppercase tracking-wider font-bold bg-accent text-white px-2 py-1 rounded">
-                {lesson.category.replace('_', ' ')}
+                {(lesson.category ?? '').replace('_', ' ')}
               </span>
               <div className="flex items-center text-ink-light text-xs font-medium">
                 <Clock className="w-3.5 h-3.5 mr-1" />
@@ -100,7 +100,7 @@ export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderPr
       <div className="p-5 md:p-8 flex-1">
         <div 
           className="text-ink leading-relaxed"
-          dangerouslySetInnerHTML={renderContent(lesson.content)} 
+          dangerouslySetInnerHTML={renderContent(lesson.content ?? '')} 
         />
       </div>
 

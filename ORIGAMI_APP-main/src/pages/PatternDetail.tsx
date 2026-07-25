@@ -110,7 +110,7 @@ export function PatternDetail() {
         <header className="space-y-2 text-center md:text-left">
           <div className="flex gap-2 justify-center md:justify-start flex-wrap">
             <span className="text-accent text-[10px] font-bold tracking-widest uppercase bg-accent-soft px-3 py-1 rounded-full border border-crease-light">{pattern.category}</span>
-            {pattern.tags.map(tag => (
+            {(pattern.tags ?? []).map(tag => (
               <span key={tag} className="text-ink-light opacity-80 text-[10px] font-bold tracking-widest uppercase bg-paper px-3 py-1 rounded-full border border-crease-light">
                 {tag}
               </span>

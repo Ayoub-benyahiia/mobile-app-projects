@@ -36,9 +36,9 @@ export function PaperStash() {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(p =>
-        p.color.toLowerCase().includes(q) ||
-        p.type.toLowerCase().includes(q) ||
-        p.size.toLowerCase().includes(q) ||
+        (p.color ?? '').toLowerCase().includes(q) ||
+        (p.type ?? '').toLowerCase().includes(q) ||
+        (p.size ?? '').toLowerCase().includes(q) ||
         (p.notes ?? '').toLowerCase().includes(q)
       );
     }
