@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Moon, Sun, Shield, Info, Mail, RotateCcw,
-  Trash2, FileText, CheckCircle2, ChevronRight, X, Timer
+  Trash2, FileText, CheckCircle2, ChevronRight, X, Timer, Bell, Clock
 } from 'lucide-react';
+import { notificationService } from '../services/notificationService';
 import {  useProgressStore  } from '../store/useAppStore';
 import { useAchievements } from '../context/AchievementContext';
 import {  usePaperStashStore  } from '../store/useAppStore';
@@ -11,6 +12,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { Link } from 'react-router-dom';
 import { PrivacyPolicyContent } from '../components/PrivacyPolicyContent';
+import { useModalBackHandler } from '../hooks/useModalBackHandler';
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div className="space-y-4 pt-2">
@@ -23,7 +25,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 
 export function Settings() {
   const data = useProgressStore();
-  const { resetAllProgress, resetFavorites, resetAllData, setAutoAdvanceInterval  } = data;
+  const { resetAllProgress, resetFavorites, resetAllData, setAutoAdvanceInterval, updateSettings } = data;
   const { resetAchievements } = useAchievements();
   const { resetPaperStash } = usePaperStashStore();
   const { theme, setTheme } = useThemeStore();
@@ -31,6 +33,10 @@ export function Settings() {
   const [onboardingData, setOnboardingData] = useState<{level: string, interests: string[]} | null>(null);
   const [showAbout, setShowAbout] = useState(false);
   const [showContact, setShowContact] = useState(false);
+
+  // A1: Handle Android hardware back button for active modals
+  useModalBackHandler(showAbout, () => setShowAbout(false));
+  useModalBackHandler(showContact, () => setShowContact(false));
 
   useEffect(() => {
     try {
@@ -123,6 +129,10 @@ export function Settings() {
           </div>
         </div>
       </Section>
+
+      {/* <Section title="Notifications">
+          Removed temporarily for debugging
+      </Section> */}
 
       <Section title="Folding Preferences">
         {onboardingData && (
@@ -267,7 +277,7 @@ export function Settings() {
               </div>
               <h2 className="text-3xl font-heading mb-3">Oristep</h2>
               <p className="text-ink-light font-medium text-[15px] leading-relaxed mb-6 px-2">
-                A mobile-first origami learning app that loads published folding patterns from Supabase while keeping your personal progress on this device.
+                A mobile-first origami companion powered by Firebase Firestore with full offline support and local storage sync.
               </p>
               <p className="text-[10px] uppercase font-bold tracking-widest text-ink/50 mb-8 px-2">Version 1.0.0</p>
               <button onClick={() => setShowAbout(false)}

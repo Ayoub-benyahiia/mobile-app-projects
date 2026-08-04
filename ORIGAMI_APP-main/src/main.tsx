@@ -4,9 +4,12 @@ import App from './App';
 import './index.css';
 import { storage } from './lib/storage';
 import { registerSW } from 'virtual:pwa-register';
+import { Capacitor } from '@capacitor/core';
 
-// Register Service Worker
-registerSW({ immediate: true });
+// Register Service Worker only on web — avoid conflicts inside Capacitor native WebView
+if (!Capacitor.isNativePlatform()) {
+  registerSW({ immediate: true });
+}
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
@@ -25,7 +28,9 @@ root.render(
 
 // Initialize storage and then render the app
 storage.init().catch((err) => {
-  console.error('Storage init failed, rendering app anyway:', err);
+  if (import.meta.env.DEV) {
+    console.error('Storage init failed, rendering app anyway:', err);
+  }
 }).finally(() => {
   root.render(
     <StrictMode>

@@ -1,9 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
-import { usePatterns } from '../context/PatternContext';
+import { useDebounce } from '../hooks/useDebounce';
 import { PatternCard } from '../components/PatternCard';
 import { PatternCardSkeleton } from '../components/PatternCardSkeleton';
 import { Search, ChevronDown, X, Filter, Package } from 'lucide-react';
-import {  useProgressStore  } from '../store/useAppStore';
+import { useProgressStore, usePatternStore } from '../store/useAppStore';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -12,10 +12,12 @@ import { isSizeMatch, isTypeMatch } from '../lib/paperMatcher';
 export function Browse() {
   const data = useProgressStore();
   const { toggleFavorite  } = data;
-  const { patterns, isLoading } = usePatterns();
+  const patterns = usePatternStore(state => state.patterns);
+  const isLoading = usePatternStore(state => state.isLoading);
   const location = useLocation();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 300);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [difficultyFilter, setDifficultyFilter] = useState('All');
   const [timeFilter, setTimeFilter] = useState('Any time');
@@ -41,8 +43,8 @@ export function Browse() {
 
   const filteredAndSortedPatterns = useMemo(() => {
     let result = patterns;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (debouncedSearch.trim()) {
+      const q = debouncedSearch.toLowerCase();
       result = result.filter(p =>
         p.title.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
@@ -68,20 +70,22 @@ export function Browse() {
         return true;
       });
     }
-    result = [...result].sort((a, b) => {
-      switch (sortMethod) {
-        case 'Easiest': {
-          const diffMap: Record<string, number> = { Beginner: 1, Intermediate: 2, Advanced: 3 };
-          return diffMap[a.difficulty] - diffMap[b.difficulty];
+    if (result.length > 0) {
+      result = [...result].sort((a, b) => {
+        switch (sortMethod) {
+          case 'Easiest': {
+            const diffMap: Record<string, number> = { Beginner: 1, Intermediate: 2, Advanced: 3 };
+            return diffMap[a.difficulty] - diffMap[b.difficulty];
+          }
+          case 'Shortest': return a.estimatedTimeMinutes - b.estimatedTimeMinutes;
+          case 'Most steps': return b.totalSteps - a.totalSteps;
+          case 'Alphabetical': return a.title.localeCompare(b.title);
+          default: return 0;
         }
-        case 'Shortest': return a.estimatedTimeMinutes - b.estimatedTimeMinutes;
-        case 'Most steps': return b.totalSteps - a.totalSteps;
-        case 'Alphabetical': return a.title.localeCompare(b.title);
-        default: return 0;
-      }
-    });
+      });
+    }
     return result;
-  }, [searchQuery, categoryFilter, difficultyFilter, timeFilter, sortMethod, patterns, paperSizeFilter, paperTypeFilter]);
+  }, [debouncedSearch, categoryFilter, difficultyFilter, timeFilter, sortMethod, patterns, paperSizeFilter, paperTypeFilter]);
 
   const resetFilters = () => {
     setSearchQuery('');

@@ -41,7 +41,7 @@ export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderPr
   return (
     <div className="flex flex-col min-h-full pb-20 bg-paper-light">
       {/* Header */}
-      <div className="sticky top-0 z-10 flex items-center p-4 bg-paper-light/90 backdrop-blur border-b border-crease-light">
+      <div className="sticky top-0 z-10 flex items-center p-4 pt-[max(1rem,env(safe-area-inset-top))] bg-paper-light/90 backdrop-blur border-b border-crease-light">
         <button 
           onClick={() => navigate('/academy')}
           className="p-2 -ml-2 rounded-full hover:bg-paper transition-colors"

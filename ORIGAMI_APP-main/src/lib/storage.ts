@@ -39,7 +39,7 @@ class StorageManager {
         }
       }
       
-      if (migrated) {
+      if (import.meta.env.DEV && migrated) {
         console.log('Successfully migrated legacy data from localStorage to IndexedDB');
       }
     } catch (error) {
@@ -69,7 +69,9 @@ class StorageManager {
 
   getItem<T>(key: string, defaultValue: T): T {
     if (!this.initialized) {
-      console.warn(`StorageManager accessed before init() for key: ${key}. Attempting to fallback to localStorage.`);
+      if (import.meta.env.DEV) {
+        console.warn(`StorageManager accessed before init() for key: ${key}. Attempting to fallback to localStorage.`);
+      }
       try {
         const val = localStorage.getItem(key);
         if (val) {

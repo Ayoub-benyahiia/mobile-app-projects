@@ -1,10 +1,12 @@
 import React, { useState, useMemo } from 'react';
+import { useDebounce } from '../hooks/useDebounce';
 import {  usePaperStashStore  } from '../store/useAppStore';
 import { ChevronLeft, Plus, Edit2, Trash2, X, FileText, Search, BookOpen } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Paper } from '../types';
 import { cn } from '../lib/utils';
+import { useModalBackHandler } from '../hooks/useModalBackHandler';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -23,8 +25,15 @@ export function PaperStash() {
   const [editingPaper, setEditingPaper] = useState<Paper | null>(null);
   const [isAdding, setIsAdding] = useState(false);
 
+  // Intercept Android back button when paper form sheet is open
+  useModalBackHandler(isAdding, () => {
+    setIsAdding(false);
+    setEditingPaper(null);
+  });
+
   // ── Filters ────────────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 300);
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
 
@@ -33,8 +42,8 @@ export function PaperStash() {
 
   const filteredPapers = useMemo(() => {
     let result = papers;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (debouncedSearch.trim()) {
+      const q = debouncedSearch.toLowerCase();
       result = result.filter(p =>
         (p.color ?? '').toLowerCase().includes(q) ||
         (p.type ?? '').toLowerCase().includes(q) ||
@@ -45,7 +54,7 @@ export function PaperStash() {
     if (selectedType) result = result.filter(p => p.type === selectedType);
     if (selectedSize) result = result.filter(p => p.size === selectedSize);
     return result;
-  }, [papers, searchQuery, selectedType, selectedSize]);
+  }, [papers, debouncedSearch, selectedType, selectedSize]);
 
   const hasActiveFilters = !!searchQuery.trim() || !!selectedType || !!selectedSize;
 

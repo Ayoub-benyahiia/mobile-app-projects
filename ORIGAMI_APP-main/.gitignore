@@ -34,3 +34,13 @@ dist/
 *.log
 
 .vercel
+
+# E2E & QA Artifacts
+playwright-report/
+test-results/
+android/.artifacts/
+deps.txt
+deps_check.txt
+gen.cjs
+test_code.txt
+run_e2e_tests.js

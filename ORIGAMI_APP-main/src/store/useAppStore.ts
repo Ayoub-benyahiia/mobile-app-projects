@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { persist, StateStorage, createJSONStorage } from 'zustand/middleware';
 import { storage } from '../lib/storage';
-import { UserData, UserProgress, Paper } from '../types';
+import { UserData, UserProgress, Paper, OrigamiPattern } from '../types';
+import { fetchPatterns, syncCompletePattern } from '../services/patternService';
+import { syncCompleteLesson } from '../services/lessonService';
+import { syncCompleteQuiz } from '../services/quizService';
+import { syncQueue } from '../lib/syncQueue';
+import { syncManager } from '../lib/syncManager';
 
 import { StatusBar, Style } from '@capacitor/status-bar';
 
@@ -14,8 +19,12 @@ const zustandStorage: StateStorage = {
     return JSON.stringify({ state: raw, version: 0 });
   },
   setItem: (name, value) => {
-    const parsed = JSON.parse(value);
-    storage.setItem(name, parsed.state);
+    try {
+      const parsed = JSON.parse(value);
+      storage.setItem(name, parsed.state);
+    } catch (e) {
+      console.error('Zustand persist setItem error:', e);
+    }
   },
   removeItem: (name) => {
     storage.removeItem(name);
@@ -38,6 +47,7 @@ interface ProgressStore extends UserData {
   resetAllData: () => void;
 
   setAutoAdvanceInterval: (seconds: number) => void;
+  updateSettings: (settings: Partial<UserData['settings']>) => void;
   completeLesson: (lessonId: string, xpReward: number) => void;
   completeQuiz: (quizId: string, score: number, xpReward: number) => void;
 }
@@ -46,7 +56,12 @@ const defaultUserData: UserData = {
   favorites: [],
   progress: {},
   stash: { squareCount: 10, colors: ['#ffffff'] },
-  settings: { autoAdvanceInterval: 0 },
+  settings: { 
+    autoAdvanceInterval: 0,
+    dailyReminders: false,
+    reminderTime: { hour: 9, minute: 0 },
+    streakWarnings: false
+  },
   academy: {
     completedLessons: [],
     quizScores: {},
@@ -66,12 +81,14 @@ export const useProgressStore = create<ProgressStore>()(
       })),
 
       updateProgress: (patternId, currentStepIndex, totalSteps, markCompleted = false, timeTaken) => {
-        const today = new Date().toISOString().split('T')[0];
+        // Use local date string to match streak.ts calculations (fixes H4 timezone mismatch)
+        const d = new Date();
+        const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const dates = storage.getItem<string[]>('oristep:activityDates', []);
         if (!dates.includes(today)) {
-          dates.push(today);
-          dates.sort();
-          storage.setItem('oristep:activityDates', dates);
+          // Clone array to produce a new reference so React detects the state change (fixes C4)
+          const updated = [...dates, today].sort();
+          storage.setItem('oristep:activityDates', updated);
           window.dispatchEvent(new Event('oristep-activity'));
         }
 
@@ -94,6 +111,10 @@ export const useProgressStore = create<ProgressStore>()(
             newProgress.bestTime = (!existing?.bestTime || timeTaken < existing.bestTime) ? timeTaken : existing.bestTime;
           } else if (existing?.bestTime) {
             newProgress.bestTime = existing.bestTime;
+          }
+
+          if (completed) {
+            syncCompletePattern(patternId, newProgress).catch(console.error);
           }
 
           return {
@@ -123,12 +144,19 @@ export const useProgressStore = create<ProgressStore>()(
 
 
       setAutoAdvanceInterval: (seconds) => set((state) => ({
-        settings: { ...state.settings!, autoAdvanceInterval: seconds }
+        settings: { ...state.settings, autoAdvanceInterval: seconds }
+      })),
+
+      updateSettings: (newSettings) => set((state) => ({
+        settings: { ...state.settings, ...newSettings }
       })),
 
       completeLesson: (lessonId, xpReward) => set((state) => {
-        const academy = state.academy || defaultUserData.academy!;
+        const academy = state.academy || defaultUserData.academy;
         if (academy.completedLessons.includes(lessonId)) return state;
+        
+        syncCompleteLesson(lessonId, xpReward).catch(console.error);
+        
         return {
           academy: {
             ...academy,
@@ -139,8 +167,8 @@ export const useProgressStore = create<ProgressStore>()(
       }),
 
       completeQuiz: (quizId, score, xpReward) => set((state) => {
-        const academy = state.academy || defaultUserData.academy!;
-        const previousScore = academy.quizScores[quizId] || 0;
+        const academy = state.academy || defaultUserData.academy;
+        const previousScore = academy.quizScores?.[quizId] || 0;
         
         let newTotalXP = academy.totalXP;
         // Reward XP if they haven't gotten a perfect score before, and they are improving,
@@ -148,6 +176,8 @@ export const useProgressStore = create<ProgressStore>()(
         if (previousScore === 0 && score > 0) {
             newTotalXP += xpReward;
         }
+
+        syncCompleteQuiz(quizId, score, xpReward).catch(console.error);
 
         return {
           academy: {
@@ -182,14 +212,47 @@ export const usePaperStashStore = create<PaperStashStore>()(
       papers: [],
       addPaper: (paperData) => set((state) => {
         const now = Date.now();
-        return { papers: [{ ...paperData, id: createPaperId(), createdAt: now, updatedAt: now }, ...state.papers] };
+        const newPapers = [{ ...paperData, id: createPaperId(), createdAt: now, updatedAt: now }, ...state.papers];
+        
+        const action = {
+          id: `stash_add_${now}`,
+          type: 'UPDATE_STASH' as const,
+          payload: newPapers,
+          timestamp: now,
+          synced: false
+        };
+        syncQueue.addToQueue(action).then(() => syncManager.processQueue()).catch(console.error);
+        
+        return { papers: newPapers };
       }),
-      updatePaper: (id, updates) => set((state) => ({
-        papers: state.papers.map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p)
-      })),
-      deletePaper: (id) => set((state) => ({
-        papers: state.papers.filter(p => p.id !== id)
-      })),
+      updatePaper: (id, updates) => set((state) => {
+        const newPapers = state.papers.map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p);
+        
+        const action = {
+          id: `stash_update_${Date.now()}`,
+          type: 'UPDATE_STASH' as const,
+          payload: newPapers,
+          timestamp: Date.now(),
+          synced: false
+        };
+        syncQueue.addToQueue(action).then(() => syncManager.processQueue()).catch(console.error);
+        
+        return { papers: newPapers };
+      }),
+      deletePaper: (id) => set((state) => {
+        const newPapers = state.papers.filter(p => p.id !== id);
+        
+        const action = {
+          id: `stash_del_${Date.now()}`,
+          type: 'UPDATE_STASH' as const,
+          payload: newPapers,
+          timestamp: Date.now(),
+          synced: false
+        };
+        syncQueue.addToQueue(action).then(() => syncManager.processQueue()).catch(console.error);
+        
+        return { papers: newPapers };
+      }),
       resetPaperStash: () => set({ papers: [] })
     }),
     persistOptions<PaperStashStore>('oristep:paperStash')
@@ -234,3 +297,31 @@ export const useThemeStore = create<ThemeStore>()(
 
 // Initial theme application on app load
 applyTheme(useThemeStore.getState().theme);
+
+// --- PATTERN STORE ---
+interface PatternStore {
+  patterns: OrigamiPattern[];
+  isLoading: boolean;
+  error: string | null;
+  fetchPatterns: () => Promise<void>;
+  getPatternById: (id: string) => OrigamiPattern | undefined;
+  getPatternBySlug: (slug: string) => OrigamiPattern | undefined;
+}
+
+export const usePatternStore = create<PatternStore>((set, get) => ({
+  patterns: [],
+  isLoading: false,
+  error: null,
+  fetchPatterns: async () => {
+    if (get().patterns.length > 0) return;
+    set({ isLoading: true, error: null });
+    try {
+      const patterns = await fetchPatterns();
+      set({ patterns, isLoading: false });
+    } catch (err: any) {
+      set({ error: err.message || 'Failed to fetch patterns', isLoading: false });
+    }
+  },
+  getPatternById: (id: string) => get().patterns.find(p => p.id === id),
+  getPatternBySlug: (slug: string) => get().patterns.find(p => p.slug === slug),
+}));

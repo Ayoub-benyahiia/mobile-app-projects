@@ -24,7 +24,7 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
     if (Array.isArray(quiz?.questions) && quiz.questions.length > 0) {
       return quiz.questions;
     }
-    const qText = quiz?.question || (quiz as any)?.text || quiz?.title;
+    const qText = quiz?.question || (quiz as { text?: string })?.text || quiz?.title;
     if (qText) {
       return [{
         id: quiz.id || 'q1',
@@ -57,7 +57,7 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
 
   // Ensure options array is safe and normalized
   const safeOptions = Array.isArray(question?.options) ? question.options : [];
-  const normalizedOptions = safeOptions.map((opt: any, idx: number) => {
+  const normalizedOptions = safeOptions.map((opt: unknown, idx: number) => {
     const correctIdx = question.correctOptionIndex ?? 0;
     if (typeof opt === 'string') {
       return {
@@ -67,7 +67,7 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
         explanation: question.explanation || undefined,
       };
     }
-    const optObj = opt as any;
+    const optObj = opt as { id?: string; text?: string; isCorrect?: boolean; explanation?: string };
     return {
       id: optObj.id || `opt-${idx}`,
       text: getOptionText(optObj),
@@ -165,7 +165,7 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
   return (
     <div className="flex flex-col min-h-full bg-paper-light">
       {/* Header & Progress */}
-      <div className="p-4 bg-paper-light/90 backdrop-blur border-b border-crease-light sticky top-0 z-10">
+      <div className="p-4 pt-[max(1rem,env(safe-area-inset-top))] bg-paper-light/90 backdrop-blur border-b border-crease-light sticky top-0 z-10">
         <div className="flex items-center mb-4">
           <button 
             onClick={() => navigate('/academy')}

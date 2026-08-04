@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Download, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -18,8 +18,13 @@ export function InstallPrompt() {
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      // Optional: Check if user already dismissed it recently via storage
-      const dismissed = localStorage.getItem('oristep:installDismissed');
+      // Check if user already dismissed it recently via storage
+      let dismissed: string | null = null;
+      try {
+        dismissed = localStorage.getItem('oristep:installDismissed');
+      } catch {
+        // Safari Private Mode or storage access blocked — ignore
+      }
       if (!dismissed) {
         setShowPrompt(true);
       }
@@ -31,9 +36,15 @@ export function InstallPrompt() {
 
   const handleInstall = async () => {
     if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
+    try {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setShowPrompt(false);
+        setDeferredPrompt(null);
+      }
+    } catch {
+      // Install prompt failed or was dismissed unexpectedly — fail silently
       setShowPrompt(false);
       setDeferredPrompt(null);
     }
@@ -41,7 +52,11 @@ export function InstallPrompt() {
 
   const handleDismiss = () => {
     setShowPrompt(false);
-    localStorage.setItem('oristep:installDismissed', 'true');
+    try {
+      localStorage.setItem('oristep:installDismissed', 'true');
+    } catch {
+      // Safari Private Mode or storage access blocked — ignore
+    }
   };
 
   if (!showPrompt) return null;

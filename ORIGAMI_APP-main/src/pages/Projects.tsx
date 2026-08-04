@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import {  useProgressStore  } from '../store/useAppStore';
+import { useProgressStore, usePatternStore } from '../store/useAppStore';
 import { useAchievements, ACHIEVEMENTS } from '../context/AchievementContext';
-import { usePatterns } from '../context/PatternContext';
 import { PatternCard } from '../components/PatternCard';
 import { Bookmark, FolderOpen, CheckCircle2, Trophy, Flame, CalendarDays, ChevronDown } from 'lucide-react';
 import { UserProgress } from '../types';
@@ -12,7 +11,7 @@ export function Projects() {
   const data = useProgressStore();
   const { toggleFavorite  } = data;
   const { achievements, streak, totalDays } = useAchievements();
-  const { patterns } = usePatterns();
+  const patterns = usePatternStore(state => state.patterns);
   const [showAchievements, setShowAchievements] = useState(false);
 
   const favoritePatterns = patterns.filter(p => (data.favorites ?? []).includes(p.id));

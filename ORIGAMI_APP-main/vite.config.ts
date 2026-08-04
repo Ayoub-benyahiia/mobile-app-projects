@@ -6,12 +6,22 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'remove-crossorigin',
+        enforce: 'post',
+        transformIndexHtml(html) {
+          return html.replace(/<(script|link)[^>]*>/g, (match) => {
+            return match.replace(/\scrossorigin(="anonymous")?/g, '');
+          });
+        }
+      },
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg', 'favicon.ico', 'robots.txt', 'apple-touch-icon.png', 'sounds/*.mp3'],
+        includeAssets: ['favicon.svg', 'favicon.ico', 'robots.txt', 'apple-touch-icon.png'],
         manifest: {
           name: 'Oristep - Premium Origami Lab',
           short_name: 'Oristep',
@@ -86,6 +96,7 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true'
     },
     build: {
+      cssCodeSplit: false,
       // Raise the warning threshold — Android WebView handles this well
       chunkSizeWarningLimit: 700,
       rollupOptions: {

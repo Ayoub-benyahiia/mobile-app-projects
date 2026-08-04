@@ -60,14 +60,17 @@ export interface UserProgress {
 }
 
 export interface UserData {
-  favorites: string[];
+  favorites: string[]; // array of pattern IDs
   progress: Record<string, UserProgress>;
-  stash: {
+  stash?: {
     squareCount: number;
     colors: string[];
   };
   settings?: {
-    autoAdvanceInterval: number; // seconds; 0 = disabled
+    autoAdvanceInterval: number;
+    dailyReminders?: boolean;
+    reminderTime?: { hour: number; minute: number };
+    streakWarnings?: boolean;
   };
   academy?: {
     completedLessons: string[];
@@ -113,7 +116,7 @@ export interface Quiz {
   title: string;
   question?: string;
   text?: string;
-  options?: any[];
+  options?: QuizOption[];
   correctOptionIndex?: number;
   explanation?: string;
   description?: string;

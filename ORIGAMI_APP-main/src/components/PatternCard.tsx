@@ -5,6 +5,7 @@ import { OrigamiPattern } from '../types';
 import { cn } from '../lib/utils';
 import { motion } from 'motion/react';
 import {  useProgressStore  } from '../store/useAppStore';
+import { OptimizedImage } from './OptimizedImage';
 
 interface PatternCardProps {
   key?: React.Key | string | number;
@@ -21,10 +22,9 @@ interface PatternCardProps {
 export function PatternCard({ pattern, completed, progressPercentage, featured, className, isFavorite, onToggleFavorite, showActions }: PatternCardProps) {
   const navigate = useNavigate();
   const data = useProgressStore();
-  const [imageError, setImageError] = React.useState(false);
 
   const rawImage = (pattern.thumbnail || pattern.imageUrl || '').trim();
-  const hasValidImage = Boolean(rawImage && !imageError);
+  const hasValidImage = Boolean(rawImage);
 
   const defaultGradient = 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)';
   const backgroundGradient = pattern.imagePlaceholder && pattern.imagePlaceholder.trim()
@@ -70,12 +70,13 @@ export function PatternCard({ pattern, completed, progressPercentage, featured, 
         />
 
         {hasValidImage && (
-          <img 
+          <OptimizedImage 
             src={rawImage} 
             alt={pattern.title} 
-            className="absolute inset-0 w-full h-full object-cover opacity-90 mix-blend-multiply dark:mix-blend-normal" 
+            className="absolute inset-0 w-full h-full opacity-90 mix-blend-multiply dark:mix-blend-normal" 
             loading="lazy" 
-            onError={() => setImageError(true)}
+            placeholderColor={pattern.imagePlaceholder}
+            generateSrcSet={true}
           />
         )}
         

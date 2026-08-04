@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { useProgressStore } from '../store/useAppStore';
-import { usePatterns } from './PatternContext';
+import { useProgressStore, usePatternStore } from '../store/useAppStore';
 import { Target, Star, CalendarDays, Bird, Award, LibraryBig, Sparkles, CheckSquare } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { storage } from '../lib/storage';
@@ -39,7 +38,7 @@ const AchievementContext = createContext<AchievementContextState | undefined>(un
 
 export function AchievementProvider({ children }: { children: ReactNode }) {
   const data = useProgressStore();
-  const { patterns } = usePatterns();
+  const patterns = usePatternStore(state => state.patterns);
   
   const [activityDates, setActivityDates] = useState<string[]>(() => {
     return storage.getItem<string[]>('oristep:activityDates', []);
@@ -77,7 +76,10 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
 
     const checkAndUnlock = (id: string, condition: boolean) => {
       if (condition && !achievements.unlockedDates[id]) {
-        newlyUnlocked.push(ACHIEVEMENTS.find(a => a.id === id)!);
+        const achievement = ACHIEVEMENTS.find(a => a.id === id);
+        if (achievement) {
+          newlyUnlocked.push(achievement);
+        }
       }
     };
 
@@ -108,7 +110,7 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
       // Show toast for the first newly unlocked
       setToast(newlyUnlocked[0]);
     }
-  }, [data, activityDates, patterns]);
+  }, [data, activityDates, patterns, achievements]);
 
   // Auto-hide toast
   useEffect(() => {

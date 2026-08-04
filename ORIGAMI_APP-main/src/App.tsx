@@ -1,14 +1,19 @@
-import React, { useState, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import React, { useState, lazy, Suspense, useEffect } from 'react';
+import { HashRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { BottomNav } from './components/BottomNav';
 import { AchievementProvider } from './context/AchievementContext';
-import { PatternProvider } from './context/PatternContext';
+import { usePatternStore } from './store/useAppStore';
 
 // Onboarding is eager — it's the first screen for new users, must load instantly
 import { Onboarding } from './pages/Onboarding';
 import { storage } from './lib/storage';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { InstallPrompt } from './components/InstallPrompt';
+import { notificationService } from './services/notificationService';
+import { SyncIndicator } from './components/SyncIndicator';
+import { syncManager } from './lib/syncManager';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 
 // All other pages are lazy-loaded to reduce initial bundle size
 const Home = lazy(() => import('./pages/Home').then(m => ({ default: m.Home })));
@@ -75,12 +80,39 @@ function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
   const isFoldMode = location.pathname.startsWith('/fold/');
-  
+  const fetchPatterns = usePatternStore(state => state.fetchPatterns);
+
+  useEffect(() => {
+    fetchPatterns();
+    // syncManager.initSyncManager();
+  }, [fetchPatterns]);
+
+  // C2: Android hardware back button handling
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const listener = CapApp.addListener('backButton', ({ canGoBack }) => {
+      if (canGoBack) {
+        navigate(-1);
+      } else {
+        CapApp.minimizeApp();
+      }
+    });
+
+    return () => { listener.then(h => h.remove()); };
+  }, [navigate]);
+
   const [onboardingState, setOnboardingState] = useState(() => {
     return storage.getItem('oristep:onboarding', { completed: false, level: 'Beginner', interests: [] });
   });
 
-  const handleOnboardingComplete = (data: any, navigateTo?: string) => {
+  useEffect(() => {
+    if (onboardingState?.completed) {
+      // notificationService.initPushNotifications();
+    }
+  }, [onboardingState?.completed]);
+
+  const handleOnboardingComplete = (data: { completed: boolean; level: string; interests: string[] }, navigateTo?: string) => {
     storage.setItem('oristep:onboarding', data);
     setOnboardingState(data);
     if (navigateTo) {
@@ -91,7 +123,7 @@ function AppContent() {
   };
 
   return (
-    <div className="h-screen min-h-screen w-full max-w-md mx-auto bg-paper-light relative shadow-2xl overflow-hidden md:rounded-[2.5rem] md:h-[850px] md:my-10 md:min-h-0 border border-crease-light text-ink">
+    <div className="pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] h-screen min-h-screen w-full max-w-md mx-auto bg-paper-light relative shadow-2xl overflow-hidden md:rounded-[2.5rem] md:h-[850px] md:my-10 md:min-h-0 border border-crease-light text-ink">
       {IS_DEV && (
         <div className="absolute top-0 right-0 z-[999] p-2">
            <button onClick={() => { localStorage.clear(); window.location.reload(); }} className="bg-red-500 text-white text-[10px] px-2 py-1 rounded shadow-sm opacity-50 hover:opacity-100 transition-opacity">DEV CLEAR</button>
@@ -120,6 +152,7 @@ function AppContent() {
             </Suspense>
           </div>
           <OfflineIndicator />
+          {/* <SyncIndicator /> */}
           <InstallPrompt />
           {!isFoldMode && <BottomNav />}
         </>
@@ -132,13 +165,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-paper-light flex items-center justify-center transition-colors duration-200">
-        <PatternProvider>
-          <AchievementProvider>
-            <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-              <AppContent />
-            </Router>
-          </AchievementProvider>
-        </PatternProvider>
+        <AchievementProvider>
+          <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <AppContent />
+          </Router>
+        </AchievementProvider>
       </div>
     </ErrorBoundary>
   );

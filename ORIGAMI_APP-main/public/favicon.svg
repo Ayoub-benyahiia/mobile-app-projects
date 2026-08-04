@@ -1,5 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="128" fill="#5A5A40"/>
-  <path d="M128 128 L384 128 L256 384 Z" fill="#F8F6F0" opacity="0.9"/>
-  <path d="M256 128 L384 128 L256 384 Z" fill="#EBE6DE" opacity="0.7"/>
+
+<svg width="512" height="512" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg">
+  <path d="
+  M 28 56
+  L 44 65
+  L 38 43
+  L 47 34
+  Z
+  M 44 65
+  L 52 30
+  L 61 54
+  Z
+  M 61 54
+  L 74 42
+  L 83 48
+  L 73 54
+  L 65 67
+  L 52 72
+  L 44 65
+  L 28 56
+  L 18 48
+  L 35 58
+" fill="none" stroke="#C17F59" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

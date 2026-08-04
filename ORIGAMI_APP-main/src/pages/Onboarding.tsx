@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { usePatterns } from '../context/PatternContext';
+import { usePatternStore } from '../store/useAppStore';
 import { PatternDifficulty, PatternCategory } from '../types';
 import { cn } from '../lib/utils';
 import { ChevronRight, ArrowRight, CheckCircle2, Origami } from 'lucide-react';
@@ -9,7 +9,7 @@ interface OnboardingProps {
 }
 
 export function Onboarding({ onComplete }: OnboardingProps) {
-  const { patterns } = usePatterns();
+  const patterns = usePatternStore(state => state.patterns);
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
 
@@ -55,7 +55,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
   return (
     <div className="absolute inset-0 bg-paper z-[100] overflow-hidden flex flex-col justify-center font-sans text-ink">
       {step > 0 && step < 3 && (
-        <div className="absolute top-12 left-0 right-0 px-6 flex justify-between items-center z-10 max-w-md mx-auto">
+        <div className="absolute top-[max(3rem,env(safe-area-inset-top))] left-0 right-0 px-6 flex justify-between items-center z-10 max-w-md mx-auto">
           <button 
              onClick={goPrev} 
              className="text-[11px] font-bold text-ink-light uppercase tracking-widest hover:text-ink transition-colors px-2 py-1 -ml-2"

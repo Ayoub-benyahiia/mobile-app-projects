@@ -40,7 +40,7 @@ export function Academy() {
         setLessons(lessonsData);
         setQuizzes(quizzesData);
       } catch (error) {
-        console.error('Failed to fetch academy data:', error);
+        if (import.meta.env.DEV) console.error('Failed to fetch academy data:', error);
       } finally {
         setLoading(false);
       }
@@ -181,7 +181,7 @@ export function Academy() {
               const bestScore = academy?.quizScores?.[quiz.id] || 0;
               const totalQuestions = (Array.isArray(quiz.questions) && quiz.questions.length > 0)
                 ? quiz.questions.length
-                : ((quiz.question || (quiz as any).text || quiz.title) ? 1 : 0);
+                : ((quiz.question || (quiz as { text?: string }).text || quiz.title) ? 1 : 0);
               const isPerfect = bestScore === totalQuestions && totalQuestions > 0;
               const xpReward = typeof quiz.xp === 'number' ? quiz.xp : (quiz.xpReward || 100);
 

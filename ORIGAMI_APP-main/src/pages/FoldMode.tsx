@@ -1,13 +1,16 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { X, ChevronLeft, ChevronRight, Check, HelpCircle, Timer, Pause, Play, AlertTriangle } from 'lucide-react';
-import { usePatterns } from '../context/PatternContext';
-import {  useProgressStore  } from '../store/useAppStore';
+import { X, ChevronLeft, ChevronRight, Check, HelpCircle, Timer, Pause, Play, AlertTriangle, WifiOff } from 'lucide-react';
+import { useProgressStore, usePatternStore } from '../store/useAppStore';
 import { fetchPatternSteps } from '../services/patternService';
 
 import { cn } from '../lib/utils';
 import { OrigamiStep } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
+import { preloadImage } from '../lib/imageHelpers';
+import { OptimizedImage } from '../components/OptimizedImage';
+import { useModalBackHandler } from '../hooks/useModalBackHandler';
+import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 
 // ─── Interval options ────────────────────────────────────────────────────────
 const INTERVAL_OPTIONS = [
@@ -158,7 +161,7 @@ export function FoldMode() {
   const navigate = useNavigate();
   const data = useProgressStore();
   const { updateProgress, setAutoAdvanceInterval  } = data;
-  const { getPatternBySlug } = usePatterns();
+  const getPatternBySlug = usePatternStore(state => state.getPatternBySlug);
 
   const pattern = slug ? getPatternBySlug(slug) : undefined;
   const progress = pattern ? data.progress[pattern.id] : null;
@@ -170,8 +173,31 @@ export function FoldMode() {
   const [showCompletion, setShowCompletion] = useState(false);
   const [steps, setSteps] = useState<OrigamiStep[]>(pattern?.steps || []);
   const [isLoadingSteps, setIsLoadingSteps] = useState(pattern && !pattern.steps ? true : false);
+  const [stepLoadError, setStepLoadError] = useState(false);
   const [timeElapsed, setTimeElapsed] = useState(0);
-  const [stepImgError, setStepImgError] = useState(false);
+
+  // ── Preload next/prev steps ──────────────────────────────────────────────────
+  useEffect(() => {
+    if (!steps || steps.length === 0) return;
+    
+    const urlsToPreload: string[] = [];
+    if (viewIndex < steps.length - 1) {
+      const nextStep = steps[viewIndex + 1];
+      const nextRaw = nextStep.imageUrl || pattern?.thumbnail || pattern?.imageUrl || '';
+      const nextImg = nextRaw.trim();
+      if (nextImg) urlsToPreload.push(nextImg);
+    }
+    if (viewIndex > 0) {
+      const prevStep = steps[viewIndex - 1];
+      const prevRaw = prevStep.imageUrl || pattern?.thumbnail || pattern?.imageUrl || '';
+      const prevImg = prevRaw.trim();
+      if (prevImg) urlsToPreload.push(prevImg);
+    }
+
+    urlsToPreload.forEach(url => {
+      preloadImage(url).catch(() => {});
+    });
+  }, [viewIndex, steps, pattern]);
 
 
   // ── Auto-advance timer state ────────────────────────────────────────────────
@@ -181,6 +207,10 @@ export function FoldMode() {
   const countdownRef = useRef(0); // mirrors state but readable in intervals without stale closure
   const handlePrimaryRef = useRef<(() => void) | null>(null);
   const goPrevRef = useRef<(() => void) | null>(null);
+
+  // A1: Handle Android hardware back button for active modals
+  useModalBackHandler(showIntervalSheet, () => setShowIntervalSheet(false));
+  useModalBackHandler(showCompletion, () => setShowCompletion(false));
 
   const autoAdvanceInterval = data.settings?.autoAdvanceInterval ?? 0;
 
@@ -192,6 +222,17 @@ export function FoldMode() {
       isInitialized.current = true;
     }
   }, [progress, pattern?.totalSteps]);
+
+  // H3: Reset all local state when slug changes (same component, different pattern)
+  useEffect(() => {
+    isInitialized.current = false;
+    setViewIndex(0);
+    setShowCompletion(false);
+    setShowHint(false);
+    setTimeElapsed(0);
+    setStepLoadError(false);
+    setDirection(0);
+  }, [slug]);
 
   // ── Elapsed timer ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -212,10 +253,10 @@ export function FoldMode() {
       let cancelled = false;
       setIsLoadingSteps(true);
       fetchPatternSteps(pattern.id).then(fetchedSteps => {
-        if (!cancelled) { setSteps(fetchedSteps); setIsLoadingSteps(false); }
+        if (!cancelled) { setSteps(fetchedSteps); setIsLoadingSteps(false); setStepLoadError(false); }
       }).catch(err => {
         console.error('Failed to fetch steps:', err);
-        if (!cancelled) setIsLoadingSteps(false);
+        if (!cancelled) { setIsLoadingSteps(false); setStepLoadError(true); }
       });
       return () => { cancelled = true; };
     } else if (pattern?.steps) {
@@ -246,6 +287,39 @@ export function FoldMode() {
     </div>
   );
 
+  // C1: Show error recovery UI instead of blank screen when steps fail to load
+  if (stepLoadError || (steps.length === 0 && !isLoadingSteps)) return (
+    <div className="absolute inset-0 bg-paper-light z-[100] flex flex-col items-center justify-center p-6 text-center text-ink">
+       <div className="w-20 h-20 bg-paper rounded-full flex items-center justify-center shadow-sm border border-crease mb-6">
+          <WifiOff className="w-8 h-8 text-amber-500" />
+       </div>
+       <h1 className="font-heading text-2xl mb-2">Steps Unavailable</h1>
+       <p className="text-ink-light text-sm mb-8 font-medium px-4">Could not load folding instructions. Check your connection and try again.</p>
+       <div className="flex flex-col gap-3 w-full max-w-xs">
+         <button
+           onClick={() => {
+             setStepLoadError(false);
+             setIsLoadingSteps(true);
+             fetchPatternSteps(pattern.id).then(fetchedSteps => {
+               setSteps(fetchedSteps); setIsLoadingSteps(false); setStepLoadError(false);
+             }).catch(() => {
+               setIsLoadingSteps(false); setStepLoadError(true);
+             });
+           }}
+           className="w-full py-3 bg-accent text-paper rounded-full font-bold uppercase tracking-widest text-xs shadow-md hover:bg-accent-dark active:scale-[0.98] transition-all"
+         >
+           Retry
+         </button>
+         <button
+           onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/')}
+           className="w-full py-3 bg-ink text-paper-light rounded-full font-bold uppercase tracking-widest text-xs shadow-md hover:bg-ink-dark active:scale-[0.98] transition-all"
+         >
+           Go Back
+         </button>
+       </div>
+    </div>
+  );
+
   // ── Derived values ──────────────────────────────────────────────────────────
   const step = steps[viewIndex];
   const total = pattern.totalSteps || steps.length;
@@ -255,8 +329,9 @@ export function FoldMode() {
   const progressPercentage = ((viewIndex + 1) / total) * 100;
   const maxReached = progress ? progress.currentStepIndex : 0;
   const isCompleted = progress?.completed || false;
-  const stepImg = pattern.thumbnail || pattern.imageUrl;
-  const creaseType = (step as any).crease_type || (step as any).creaseType || 'None';
+  const rawStepImg = step.imageUrl || pattern.thumbnail || pattern.imageUrl || '';
+  const stepImg = rawStepImg.trim() ? rawStepImg.trim() : undefined;
+  const creaseType = step.crease_type || step.creaseType || 'None';
 
   let primaryText = 'Mark Step Done';
   if (isLastStep) primaryText = 'Finish Project';
@@ -332,7 +407,7 @@ export function FoldMode() {
         <div className="text-center flex-1">
           <div className="text-[10px] font-bold tracking-widest uppercase text-ink-light">{pattern.title}</div>
           <div className="font-heading text-lg text-ink">
-            Step {(step as any).step_number || (step as any).stepNumber || (viewIndex + 1)} <span className="text-ink-light font-sans text-sm">of {total}</span>
+            Step {step.step_number || step.stepNumber || (viewIndex + 1)} <span className="text-ink-light font-sans text-sm">of {total}</span>
           </div>
         </div>
 
@@ -391,21 +466,23 @@ export function FoldMode() {
             {/* DIAGRAM / STEP PREVIEW AREA */}
             {(viewIndex === 0 || step.diagramPlaceholder || stepImg) && (
               <div className="w-full aspect-[4/3] rounded-[2rem] bg-paper shadow-sm border border-crease-light relative flex flex-col overflow-hidden shrink-0">
-                <div className="relative w-full h-full flex flex-col items-center justify-center">
-                   <div className="absolute inset-0 opacity-[0.25]" style={{ background: step.diagramPlaceholder || pattern.imagePlaceholder }} />
-                   {Boolean(stepImg && !stepImgError) && (
-                     <img 
-                       src={stepImg} 
-                       alt={step.title || pattern.title} 
-                       className="absolute inset-0 w-full h-full object-cover pointer-events-none" 
-                       onError={() => setStepImgError(true)}
-                     />
-                   )}
+                <div className="relative w-full h-full flex flex-col items-center justify-center overflow-hidden">
+                   <TransformWrapper minScale={1} maxScale={4} centerOnInit>
+                     <TransformComponent wrapperStyle={{ width: '100%', height: '100%' }} contentStyle={{ width: '100%', height: '100%' }}>
+                       <OptimizedImage
+                         src={stepImg}
+                         alt={step.title || pattern.title}
+                         className="w-full h-full object-cover"
+                         loading="eager"
+                         placeholderColor={step.diagramPlaceholder || pattern.imagePlaceholder}
+                       />
+                     </TransformComponent>
+                   </TransformWrapper>
                    <div className="absolute inset-0 bg-gradient-to-t from-paper/40 via-transparent to-transparent pointer-events-none" />
   
                    <div className="relative z-10 my-auto text-center pointer-events-none">
                      <div className="w-20 h-20 mx-auto rounded-3xl bg-paper shadow-sm border border-crease flex items-center justify-center rotate-6 transition-transform">
-                        <span className="font-heading text-3xl font-bold text-ink opacity-30">{(step as any).step_number || (step as any).stepNumber || (viewIndex + 1)}</span>
+                        <span className="font-heading text-3xl font-bold text-ink opacity-30">{step.step_number || step.stepNumber || (viewIndex + 1)}</span>
                      </div>
                    </div>
                 </div>
@@ -446,10 +523,10 @@ export function FoldMode() {
               </p>
 
               {/* WARNING BOX */}
-              {(step as any).warning && (
+              {step.warning && (
                 <div className="mt-4 p-4 rounded-[1.5rem] bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 text-xs md:text-sm font-medium flex items-center justify-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{(step as any).warning}</span>
+                  <span>{step.warning}</span>
                 </div>
               )}
 
@@ -476,7 +553,7 @@ export function FoldMode() {
                         >
                            <div className={cn(
                              'bg-accent-soft text-accent-dark rounded-[1.5rem] font-medium border border-accent/10 shadow-inner',
-                             (viewIndex === 0 || step.diagramPlaceholder || (step as any).imageUrl) ? 'p-5 text-sm' : 'p-8 text-lg mx-4 mt-2'
+                             (viewIndex === 0 || step.diagramPlaceholder || stepImg) ? 'p-5 text-sm' : 'p-8 text-lg mx-4 mt-2'
                            )}>
                               {step.tip || step.hint}
                            </div>

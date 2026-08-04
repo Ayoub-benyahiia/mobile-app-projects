@@ -1,7 +1,6 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Heart, Clock, BarChart, FileText, Minimize2, Package, Plus, Sparkles } from 'lucide-react';
-import { usePatterns } from '../context/PatternContext';
-import {  useProgressStore  } from '../store/useAppStore';
+import { useProgressStore, usePatternStore, usePaperStashStore } from '../store/useAppStore';
 import { cn } from '../lib/utils';
 import {
   matchPaperToPattern,
@@ -13,6 +12,7 @@ import {
 import React, { useState } from 'react';
 import {  usePaperStashStore  } from '../store/useAppStore';
 import { motion } from 'motion/react';
+import { OptimizedImage } from '../components/OptimizedImage';
 
 export function PatternDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -20,8 +20,7 @@ export function PatternDetail() {
   const data = useProgressStore();
   const { toggleFavorite, resetProgress, updateProgress  } = data;
   const { papers, addPaper } = usePaperStashStore();
-  const { getPatternBySlug } = usePatterns();
-  const [imageError, setImageError] = useState(false);
+  const getPatternBySlug = usePatternStore(state => state.getPatternBySlug);
 
   const pattern = slug ? getPatternBySlug(slug) : undefined;
 
@@ -71,20 +70,15 @@ export function PatternDetail() {
       {/* Hero image area */}
       <div
         className="relative h-80 w-full bg-paper"
-        style={{
-          background: (pattern.imagePlaceholder && pattern.imagePlaceholder.trim())
-            ? pattern.imagePlaceholder.trim()
-            : 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)'
-        }}
       >
-        {Boolean((pattern.thumbnail || pattern.imageUrl || '').trim() && !imageError) && (
-          <img
-            src={(pattern.thumbnail || pattern.imageUrl || '').trim()}
-            alt={pattern.title}
-            className="absolute inset-0 w-full h-full object-cover opacity-95"
-            onError={() => setImageError(true)}
-          />
-        )}
+        <OptimizedImage
+          src={(pattern.thumbnail || pattern.imageUrl || '').trim()}
+          alt={pattern.title}
+          className="absolute inset-0 w-full h-full opacity-95"
+          loading="eager"
+          placeholderColor={pattern.imagePlaceholder}
+          generateSrcSet={true}
+        />
         <div className="absolute top-4 w-full p-5 flex justify-between items-center z-10">
           <button
             onClick={() => navigate(-1)}
