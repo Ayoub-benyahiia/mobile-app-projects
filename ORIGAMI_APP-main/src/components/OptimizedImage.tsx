@@ -4,21 +4,24 @@ import { cn } from '../lib/utils';
 import { getResponsiveImageUrl } from '../lib/imageHelpers';
 import { ImageOff } from 'lucide-react';
 
-interface OptimizedImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'srcSet'> {
+interface OptimizedImageProps {
   src?: string;
+  alt?: string;
+  className?: string;
   placeholderColor?: string;
   generateSrcSet?: boolean;
+  loading?: 'lazy' | 'eager';
+  sizes?: string;
 }
 
-export function OptimizedImage({ 
-  src, 
-  alt, 
-  className, 
-  placeholderColor, 
+export function OptimizedImage({
+  src,
+  alt,
+  className,
+  placeholderColor,
   loading = 'lazy',
   generateSrcSet,
   sizes,
-  ...props 
 }: OptimizedImageProps) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -60,7 +63,6 @@ export function OptimizedImage({
           onLoad={() => setIsLoaded(true)}
           onError={() => setHasError(true)}
           className="absolute inset-0 w-full h-full object-cover mix-blend-inherit"
-          {...props}
         />
       )}
     </div>

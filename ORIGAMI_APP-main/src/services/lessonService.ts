@@ -3,8 +3,6 @@ import { db } from '../lib/firebase';
 import { Lesson } from '../types';
 import { storage } from '../lib/storage';
 import { academyLessons } from '../data/academyData';
-import { syncQueue } from '../lib/syncQueue';
-import { syncManager } from '../lib/syncManager';
 
 const isDev = import.meta.env.DEV;
 
@@ -142,16 +140,4 @@ async function fetchFreshLessons(CACHE_KEY: string): Promise<void> {
   } catch (err) {
     if (isDev) console.warn("[Firestore] Background lesson refresh error:", err);
   }
-}
-
-export async function syncCompleteLesson(lessonId: string, xpReward: number) {
-  const action = {
-    id: `lesson_${lessonId}_${Date.now()}`,
-    type: 'COMPLETE_LESSON' as const,
-    payload: { lessonId, xpReward },
-    timestamp: Date.now(),
-    synced: false
-  };
-  await syncQueue.addToQueue(action);
-  syncManager.processQueue();
 }

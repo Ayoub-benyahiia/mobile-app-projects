@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import Browse from '../Browse';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Browse } from '../Browse';
 import { BrowserRouter } from 'react-router-dom';
 import * as patternService from '../../services/patternService';
+import { usePatternStore } from '../../store/useAppStore';
 
 vi.mock('../../services/patternService', () => ({
   fetchPatterns: vi.fn(),
@@ -17,9 +18,11 @@ const mockPatterns = [
 ];
 
 describe('Browse Page', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     (patternService.fetchPatterns as any).mockResolvedValue(mockPatterns);
+    // Browse reads patterns from the store; App normally triggers the fetch on mount
+    await usePatternStore.getState().fetchPatterns();
   });
 
   const renderBrowse = () => {
@@ -39,18 +42,19 @@ describe('Browse Page', () => {
     renderBrowse();
     const searchInput = screen.getByPlaceholderText(/search/i);
     fireEvent.change(searchInput, { target: { value: 'frog' } });
-    
-    expect(await screen.findByText('Jumping Frog')).toBeInTheDocument();
-    expect(screen.queryByText('Lotus')).not.toBeInTheDocument();
+
+    // Search is debounced (300ms) — wait for the filter to apply
+    await waitFor(() => expect(screen.queryByText('Lotus')).not.toBeInTheDocument(), { timeout: 1500 });
+    expect(screen.getByText('Jumping Frog')).toBeInTheDocument();
   });
 
   it('click "Animals" filter shows only animals', async () => {
     renderBrowse();
     await screen.findByText('Jumping Frog'); // wait for load
-    
-    const btn = screen.getByText('Animals');
-    fireEvent.click(btn);
-    
+
+    // Category names also appear as card badges (spans) — query the filter chips by role
+    fireEvent.click(screen.getByRole('button', { name: 'Animals' }));
+
     expect(screen.getByText('Jumping Frog')).toBeInTheDocument();
     expect(screen.getByText('Dog')).toBeInTheDocument();
     expect(screen.queryByText('Lotus')).not.toBeInTheDocument();
@@ -59,20 +63,20 @@ describe('Browse Page', () => {
   it('click "Flowers" filter shows only flowers', async () => {
     renderBrowse();
     await screen.findByText('Jumping Frog');
-    
-    fireEvent.click(screen.getByText('Flowers'));
-    
+
+    fireEvent.click(screen.getByRole('button', { name: 'Flowers' }));
+
     expect(screen.getByText('Lotus')).toBeInTheDocument();
     expect(screen.getByText('Rose')).toBeInTheDocument();
     expect(screen.queryByText('Jumping Frog')).not.toBeInTheDocument();
   });
-  
+
   it('click "Traditional" filter shows only traditional', async () => {
     renderBrowse();
     await screen.findByText('Jumping Frog');
-    
-    fireEvent.click(screen.getByText('Traditional'));
-    
+
+    fireEvent.click(screen.getByRole('button', { name: 'Traditional' }));
+
     expect(screen.getByText('Crane')).toBeInTheDocument();
     expect(screen.queryByText('Dog')).not.toBeInTheDocument();
   });
@@ -80,11 +84,11 @@ describe('Browse Page', () => {
   it('click "All" shows all patterns', async () => {
     renderBrowse();
     await screen.findByText('Jumping Frog');
-    
-    fireEvent.click(screen.getByText('Animals'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Animals' }));
     expect(screen.queryByText('Lotus')).not.toBeInTheDocument();
-    
-    fireEvent.click(screen.getByText('All'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
     expect(screen.getByText('Lotus')).toBeInTheDocument();
     expect(screen.getByText('Jumping Frog')).toBeInTheDocument();
   });

@@ -10,8 +10,7 @@ import { storage } from './lib/storage';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { InstallPrompt } from './components/InstallPrompt';
 import { notificationService } from './services/notificationService';
-import { SyncIndicator } from './components/SyncIndicator';
-import { syncManager } from './lib/syncManager';
+import { isModalHandlingBack } from './hooks/useModalBackHandler';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 
@@ -84,7 +83,6 @@ function AppContent() {
 
   useEffect(() => {
     fetchPatterns();
-    // syncManager.initSyncManager();
   }, [fetchPatterns]);
 
   // C2: Android hardware back button handling
@@ -92,6 +90,10 @@ function AppContent() {
     if (!Capacitor.isNativePlatform()) return;
 
     const listener = CapApp.addListener('backButton', ({ canGoBack }) => {
+      // An open modal intercepts the back press itself (useModalBackHandler) —
+      // Capacitor fires all listeners, so skip navigation to avoid closing
+      // the modal AND navigating at the same time.
+      if (isModalHandlingBack()) return;
       if (canGoBack) {
         navigate(-1);
       } else {
@@ -152,7 +154,6 @@ function AppContent() {
             </Suspense>
           </div>
           <OfflineIndicator />
-          {/* <SyncIndicator /> */}
           <InstallPrompt />
           {!isFoldMode && <BottomNav />}
         </>
@@ -166,7 +167,7 @@ export default function App() {
     <ErrorBoundary>
       <div className="min-h-screen bg-paper-light flex items-center justify-center transition-colors duration-200">
         <AchievementProvider>
-          <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <Router>
             <AppContent />
           </Router>
         </AchievementProvider>

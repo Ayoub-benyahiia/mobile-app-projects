@@ -24,17 +24,17 @@ The application implements a "Professional Polish" design theme:
 - React Router v6.28 with v7 future flags
 - `motion` (Framer Motion)
 - `lucide-react`
-- Supabase for published origami pattern content
-- Context API & `localStorage` for user progress and preferences
+- Firebase (Firestore + Anonymous Auth) for published origami pattern content
+- Context API & `localStorage`/IndexedDB for user progress and preferences
 
 ## 📂 Architecture & State Management
-- `Supabase`: Published pattern content and folding steps are fetched read-only by the mobile app.
-- `Context API & localStorage`: User state like favorites, progress, completed projects, achievements, streaks, onboarding preferences, settings, and paper stash are managed via React Context and stored locally using `localStorage`.
+- `Firebase Firestore`: Published pattern content and folding steps are fetched read-only by the mobile app.
+- `Zustand & IndexedDB`: User state like favorites, progress, completed projects, achievements, streaks, onboarding preferences, settings, and paper stash are managed via Zustand stores persisted locally through IndexedDB.
 
 ## 🔒 Privacy & Local Storage
-Oristep loads published origami pattern content from Supabase. Mobile users do not need an account. Progress, favorites, completed projects, paper stash, achievements, streaks, onboarding preferences, and settings stay on the device using `localStorage` and are not synced to Supabase by the mobile app.
+Oristep loads published origami pattern content from Firebase. Mobile users do not need an account (the app signs in anonymously to Firebase for content access). Progress, favorites, completed projects, paper stash, achievements, streaks, onboarding preferences, and settings are stored locally using IndexedDB.
 
-The app does not include ads, analytics, payments, or mobile account login, and does not sell personal data. Android Internet permission is used to fetch published origami content from Supabase. Local app data can be cleared from the Settings view without affecting unrelated data.
+The app does not include ads, analytics, payments, or mobile account login, and does not sell personal data. Android Internet permission is used to fetch published origami content from Firebase. Local app data can be cleared from the Settings view without affecting unrelated data.
 
 ## 📱 Android Readiness
 This application is designed specifically with mobile-first constraints using a `max-w-md` viewport lock, ensuring it acts as an elegant native-like experience before conversion.

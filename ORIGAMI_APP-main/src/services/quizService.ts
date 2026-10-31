@@ -3,8 +3,6 @@ import { db } from '../lib/firebase';
 import { Quiz, QuizQuestion, QuizOption } from '../types';
 import { storage } from '../lib/storage';
 import { academyQuizzes } from '../data/academyData';
-import { syncQueue } from '../lib/syncQueue';
-import { syncManager } from '../lib/syncManager';
 
 const isDev = import.meta.env.DEV;
 
@@ -186,16 +184,4 @@ export async function getQuizById(id: string): Promise<Quiz | null> {
     console.error("[Firestore] Error fetching quiz by id:", err);
     return null;
   }
-}
-
-export async function syncCompleteQuiz(quizId: string, score: number, xpReward: number) {
-  const action = {
-    id: `quiz_${quizId}_${Date.now()}`,
-    type: 'COMPLETE_QUIZ' as const,
-    payload: { quizId, score, xpReward },
-    timestamp: Date.now(),
-    synced: false
-  };
-  await syncQueue.addToQueue(action);
-  syncManager.processQueue();
 }

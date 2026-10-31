@@ -3,8 +3,6 @@ import { db, authPromise } from '../lib/firebase';
 import { OrigamiPattern, OrigamiStep } from '../types';
 import { storage } from '../lib/storage';
 import { PATTERNS as LOCAL_FALLBACK } from '../data';
-import { syncQueue } from '../lib/syncQueue';
-import { syncManager } from '../lib/syncManager';
 
 const isDev = import.meta.env.DEV;
 
@@ -27,7 +25,8 @@ export async function fetchPatterns(): Promise<OrigamiPattern[]> {
   
   if (!db) {
     if (isDev) console.error("[Firestore] Database not initialized");
-    return [];
+    // Firebase unavailable — show the built-in patterns instead of an empty page
+    return LOCAL_FALLBACK;
   }
 
   try {
@@ -42,12 +41,12 @@ export async function fetchPatterns(): Promise<OrigamiPattern[]> {
     if (querySnapshot.empty) {
       if (isDev) console.warn("[Firestore] No patterns found in database");
       const cached = storage.getItem<OrigamiPattern[] | null>(CACHE_KEY, null);
-      if (cached) {
+      if (cached && cached.length > 0) {
         if (isDev) console.log("[Firestore] Cache hit - returning cached patterns");
         return cached;
       }
-      if (isDev) console.log("[Firestore] Cache miss - returning empty array");
-      return [];
+      if (isDev) console.log("[Firestore] Cache miss - returning local fallback patterns");
+      return LOCAL_FALLBACK;
     }
 
     const mappedPatterns: OrigamiPattern[] = querySnapshot.docs.map(doc => {
@@ -139,7 +138,7 @@ export async function fetchPatterns(): Promise<OrigamiPattern[]> {
     }
     try {
       const cached = storage.getItem<OrigamiPattern[] | null>(CACHE_KEY, null);
-      if (cached) {
+      if (cached && cached.length > 0) {
         if (isDev) console.log("[Firestore] Error fallback - returning cached patterns");
         return cached;
       }
@@ -271,17 +270,4 @@ export async function fetchPrivacyPolicy(): Promise<string | null> {
     console.error("[Firestore Error] Privacy policy fetch failed:", err);
     return null;
   }
-}
-
-export async function syncCompletePattern(patternId: string, progressData: any) {
-  const action = {
-    id: `pattern_${patternId}_${Date.now()}`,
-    type: 'COMPLETE_PATTERN' as const,
-    payload: { patternId, ...progressData },
-    timestamp: Date.now(),
-    synced: false
-  };
-  
-  await syncQueue.addToQueue(action);
-  syncManager.processQueue();
 }

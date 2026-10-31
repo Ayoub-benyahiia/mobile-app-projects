@@ -7,12 +7,21 @@ vi.mock('../../lib/storage', () => ({
     getItem: vi.fn((key, def) => def),
     setItem: vi.fn(),
     removeItem: vi.fn(),
+    clearAll: vi.fn(),
   }
 }));
 
 // Mock pattern service
 vi.mock('../../services/patternService', () => ({
   fetchPatterns: vi.fn().mockResolvedValue([]),
+}));
+
+// Mock academy services
+vi.mock('../../services/lessonService', () => ({
+  getLessons: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../../services/quizService', () => ({
+  getQuizzes: vi.fn().mockResolvedValue([]),
 }));
 
 describe('Zustand Stores', () => {

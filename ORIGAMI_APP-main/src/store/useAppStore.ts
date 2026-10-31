@@ -2,11 +2,7 @@ import { create } from 'zustand';
 import { persist, StateStorage, createJSONStorage } from 'zustand/middleware';
 import { storage } from '../lib/storage';
 import { UserData, UserProgress, Paper, OrigamiPattern } from '../types';
-import { fetchPatterns, syncCompletePattern } from '../services/patternService';
-import { syncCompleteLesson } from '../services/lessonService';
-import { syncCompleteQuiz } from '../services/quizService';
-import { syncQueue } from '../lib/syncQueue';
-import { syncManager } from '../lib/syncManager';
+import { fetchPatterns } from '../services/patternService';
 
 import { StatusBar, Style } from '@capacitor/status-bar';
 
@@ -106,15 +102,11 @@ export const useProgressStore = create<ProgressStore>()(
           };
           
           if (completedDate !== undefined) newProgress.completedDate = completedDate;
-          
+
           if (completed && timeTaken) {
             newProgress.bestTime = (!existing?.bestTime || timeTaken < existing.bestTime) ? timeTaken : existing.bestTime;
           } else if (existing?.bestTime) {
             newProgress.bestTime = existing.bestTime;
-          }
-
-          if (completed) {
-            syncCompletePattern(patternId, newProgress).catch(console.error);
           }
 
           return {
@@ -134,11 +126,11 @@ export const useProgressStore = create<ProgressStore>()(
       resetStash: () => set({ stash: defaultUserData.stash }),
       resetAllData: () => {
         set(defaultUserData);
-        const keys = Object.keys(localStorage);
-        keys.forEach(k => {
-          if (k.startsWith('oristep')) storage.removeItem(k);
-        });
-        window.location.reload();
+        // Wipe every persisted key (cache + localStorage + IndexedDB) so
+        // "delete all data" really deletes everything.
+        storage.clearAll();
+        // Let the async IndexedDB deletions flush before the page reloads.
+        setTimeout(() => window.location.reload(), 150);
       },
 
 
@@ -154,9 +146,7 @@ export const useProgressStore = create<ProgressStore>()(
       completeLesson: (lessonId, xpReward) => set((state) => {
         const academy = state.academy || defaultUserData.academy;
         if (academy.completedLessons.includes(lessonId)) return state;
-        
-        syncCompleteLesson(lessonId, xpReward).catch(console.error);
-        
+
         return {
           academy: {
             ...academy,
@@ -176,8 +166,6 @@ export const useProgressStore = create<ProgressStore>()(
         if (previousScore === 0 && score > 0) {
             newTotalXP += xpReward;
         }
-
-        syncCompleteQuiz(quizId, score, xpReward).catch(console.error);
 
         return {
           academy: {
@@ -212,47 +200,14 @@ export const usePaperStashStore = create<PaperStashStore>()(
       papers: [],
       addPaper: (paperData) => set((state) => {
         const now = Date.now();
-        const newPapers = [{ ...paperData, id: createPaperId(), createdAt: now, updatedAt: now }, ...state.papers];
-        
-        const action = {
-          id: `stash_add_${now}`,
-          type: 'UPDATE_STASH' as const,
-          payload: newPapers,
-          timestamp: now,
-          synced: false
-        };
-        syncQueue.addToQueue(action).then(() => syncManager.processQueue()).catch(console.error);
-        
-        return { papers: newPapers };
+        return { papers: [{ ...paperData, id: createPaperId(), createdAt: now, updatedAt: now }, ...state.papers] };
       }),
-      updatePaper: (id, updates) => set((state) => {
-        const newPapers = state.papers.map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p);
-        
-        const action = {
-          id: `stash_update_${Date.now()}`,
-          type: 'UPDATE_STASH' as const,
-          payload: newPapers,
-          timestamp: Date.now(),
-          synced: false
-        };
-        syncQueue.addToQueue(action).then(() => syncManager.processQueue()).catch(console.error);
-        
-        return { papers: newPapers };
-      }),
-      deletePaper: (id) => set((state) => {
-        const newPapers = state.papers.filter(p => p.id !== id);
-        
-        const action = {
-          id: `stash_del_${Date.now()}`,
-          type: 'UPDATE_STASH' as const,
-          payload: newPapers,
-          timestamp: Date.now(),
-          synced: false
-        };
-        syncQueue.addToQueue(action).then(() => syncManager.processQueue()).catch(console.error);
-        
-        return { papers: newPapers };
-      }),
+      updatePaper: (id, updates) => set((state) => ({
+        papers: state.papers.map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p),
+      })),
+      deletePaper: (id) => set((state) => ({
+        papers: state.papers.filter(p => p.id !== id),
+      })),
       resetPaperStash: () => set({ papers: [] })
     }),
     persistOptions<PaperStashStore>('oristep:paperStash')

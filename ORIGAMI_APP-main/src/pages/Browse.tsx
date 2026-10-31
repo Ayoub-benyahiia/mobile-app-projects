@@ -8,6 +8,14 @@ import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { isSizeMatch, isTypeMatch } from '../lib/paperMatcher';
+import { OrigamiPattern } from '../types';
+
+// Firestore documents may carry either naming convention; missing or invalid
+// values are pushed to the end of ascending sorts instead of producing NaN.
+const getEstimatedTime = (p: OrigamiPattern): number => {
+  const n = Number(p.estimatedTimeMinutes ?? p.estimated_time_minutes);
+  return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+};
 
 export function Browse() {
   const data = useProgressStore();
@@ -39,17 +47,17 @@ export function Browse() {
   const categories = ['All', 'Traditional', 'Animals', 'Flowers', 'Modular', 'Geometrical', 'Nature', 'Useful', 'Objects', 'Beginner'];
   const difficulties = ['All', 'Beginner', 'Intermediate', 'Advanced'];
   const times = ['Any time', 'Under 10 min', '10–20 min', '20+ min'];
-  const sorts = ['Recommended', 'Easiest', 'Shortest', 'Most steps', 'Alphabetical'];
+  const sorts = ['Recommended', 'Easiest', 'Shortest', 'Longest', 'Most steps', 'Alphabetical'];
 
   const filteredAndSortedPatterns = useMemo(() => {
     let result = patterns;
     if (debouncedSearch.trim()) {
       const q = debouncedSearch.toLowerCase();
       result = result.filter(p =>
-        p.title.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        (p.tags ?? []).some(t => t.toLowerCase().includes(q))
+        p.title?.toLowerCase().includes(q) ||
+        p.category?.toLowerCase().includes(q) ||
+        p.description?.toLowerCase().includes(q) ||
+        (p.tags ?? []).some(t => t?.toLowerCase().includes(q))
       );
     }
     // Paper stash pre-filter (from PaperStash "Find Patterns for this Paper")
@@ -77,7 +85,8 @@ export function Browse() {
             const diffMap: Record<string, number> = { Beginner: 1, Intermediate: 2, Advanced: 3 };
             return diffMap[a.difficulty] - diffMap[b.difficulty];
           }
-          case 'Shortest': return a.estimatedTimeMinutes - b.estimatedTimeMinutes;
+          case 'Shortest': return getEstimatedTime(a) - getEstimatedTime(b);
+          case 'Longest': return getEstimatedTime(b) - getEstimatedTime(a);
           case 'Most steps': return b.totalSteps - a.totalSteps;
           case 'Alphabetical': return a.title.localeCompare(b.title);
           default: return 0;

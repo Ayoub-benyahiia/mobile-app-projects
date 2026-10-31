@@ -2,11 +2,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { storage } from '../storage';
 import * as idbKeyval from 'idb-keyval';
 
-// Mock idb-keyval
+// Mock idb-keyval — set/del must resolve like the real API (storage.ts chains .catch on them)
 vi.mock('idb-keyval', () => ({
   get: vi.fn(),
-  set: vi.fn(),
-  del: vi.fn(),
+  set: vi.fn().mockResolvedValue(undefined),
+  del: vi.fn().mockResolvedValue(undefined),
   keys: vi.fn().mockResolvedValue([]),
 }));
 

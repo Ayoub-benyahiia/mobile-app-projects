@@ -10,7 +10,6 @@ import {
   MATCH_DOT,
 } from '../lib/paperMatcher';
 import React, { useState } from 'react';
-import {  usePaperStashStore  } from '../store/useAppStore';
 import { motion } from 'motion/react';
 import { OptimizedImage } from '../components/OptimizedImage';
 
@@ -20,9 +19,11 @@ export function PatternDetail() {
   const data = useProgressStore();
   const { toggleFavorite, resetProgress, updateProgress  } = data;
   const { papers, addPaper } = usePaperStashStore();
-  const getPatternBySlug = usePatternStore(state => state.getPatternBySlug);
+  // Subscribe to the patterns array (not the getter fn) so a cold deep-link
+  // re-renders once Firestore data arrives instead of staying "Pattern not found"
+  const patterns = usePatternStore(state => state.patterns);
 
-  const pattern = slug ? getPatternBySlug(slug) : undefined;
+  const pattern = slug ? patterns.find(p => p.slug === slug) : undefined;
 
   if (!pattern) {
     return (

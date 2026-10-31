@@ -24,7 +24,7 @@ function StaticPolicy() {
         <h3 className="font-heading text-xl text-ink font-bold pt-4 border-t border-crease-light">1. Information We Collect</h3>
         <p>Oristep is designed around a "zero-collection" architecture. To be fully transparent:</p>
         <ul className="list-disc pl-5 space-y-2 marker:text-accent">
-          <li><strong className="text-ink">We do not require an account.</strong> There is no sign-up, login, email address, phone number, or social media authentication anywhere in the App. You use Oristep entirely as an anonymous, unauthenticated guest.</li>
+          <li><strong className="text-ink">We do not require an account.</strong> There is no sign-up, login, email address, phone number, or social media authentication anywhere in the App. You use Oristep entirely as an anonymous guest.</li>
           <li><strong className="text-ink">We do not collect personal identifiers.</strong> We do not access or request your name, email, contacts, photos, camera, microphone, precise location, or device identifiers for tracking purposes.</li>
           <li><strong className="text-ink">We do not use analytics or tracking SDKs.</strong> The App contains no third-party analytics libraries, advertising SDKs, crash-tracking services that phone home, or behavioral tracking tools of any kind.</li>
           <li><strong className="text-ink">We do not display ads.</strong> Oristep has no advertising network integrations.</li>
@@ -168,12 +168,11 @@ export function PrivacyPolicyContent() {
     let mounted = true;
     fetchPrivacyPolicy().then(policy => {
       if (mounted) {
-        console.log("[UI Render] Received data from hook/state:", policy);
         setDynamicPolicy(policy);
         setLoading(false);
       }
     }).catch((err) => {
-      console.error("[Firestore Error] Stack trace:", err);
+      console.error("[Privacy Policy] Failed to fetch remote policy:", err);
       if (mounted) setLoading(false);
     });
     return () => { mounted = false; };

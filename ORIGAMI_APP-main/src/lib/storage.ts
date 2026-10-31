@@ -7,9 +7,13 @@ class StorageManager {
   async init(): Promise<void> {
     if (this.initialized) return;
 
-    // 1. Load all keys from IndexedDB into memory cache
-    try {
-      const idbKeys = await keys();
+    // Timeout safety: Never let IndexedDB hang the initial render
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 800));
+
+    const doInit = async () => {
+      // 1. Load all keys from IndexedDB into memory cache
+      try {
+        const idbKeys = await keys();
       for (const k of idbKeys) {
         if (typeof k === 'string' && k.startsWith('oristep')) {
           const val = await get(k);
@@ -63,9 +67,11 @@ class StorageManager {
         console.error('Failed to fallback to localStorage:', lsError);
       }
     }
-    
-    this.initialized = true;
-  }
+  };
+
+  await Promise.race([doInit(), timeout]);
+  this.initialized = true;
+}
 
   getItem<T>(key: string, defaultValue: T): T {
     if (!this.initialized) {
@@ -105,6 +111,36 @@ class StorageManager {
     }
     try {
       localStorage.removeItem(key);
+    } catch {}
+  }
+
+  /**
+   * Wipes every `oristep*` key from the cache, localStorage, AND IndexedDB —
+   * including keys that never entered the cache (e.g. the IndexedDB-only sync
+   * queue), so "delete all data" really deletes everything.
+   */
+  clearAll(): void {
+    for (const key of Array.from(this.cache.keys())) {
+      if (!key.startsWith('oristep')) continue;
+      this.cache.delete(key);
+      del(key).catch(e => console.error('IDB del error:', e));
+      try {
+        localStorage.removeItem(key);
+      } catch {}
+    }
+    keys().then(ks => {
+      ks.forEach(k => {
+        if (typeof k === 'string' && k.startsWith('oristep')) {
+          del(k).catch(e => console.error('IDB del error:', e));
+        }
+      });
+    }).catch(() => {});
+
+    // Sweep localStorage too, for keys written directly without this manager
+    try {
+      Object.keys(localStorage)
+        .filter(k => k.startsWith('oristep'))
+        .forEach(k => localStorage.removeItem(k));
     } catch {}
   }
 }

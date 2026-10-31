@@ -3,6 +3,7 @@ import { useProgressStore, usePatternStore } from '../store/useAppStore';
 import { Target, Star, CalendarDays, Bird, Award, LibraryBig, Sparkles, CheckSquare } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { storage } from '../lib/storage';
+import { calculateStreak } from '../lib/streak';
 
 export interface Achievement {
   id: string;
@@ -126,38 +127,10 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
     storage.removeItem('oristep:activityDates');
   };
 
-  // Compute streak
-  const streak = Object.keys(data.progress).length === 0 ? 0 : (() => {
-    if (activityDates.length === 0) return 0;
-    
-    const dates = Array.from(new Set<string>(activityDates))
-      .filter(d => typeof d === 'string')
-      .sort((a, b) => a.localeCompare(b))
-      .reverse();
-    const todayStr = new Date().toISOString().split('T')[0];
-    const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-    
-    let currentStreak = 0;
-    let expectedDate = dates[0] === todayStr ? todayStr : (dates[0] === yesterdayStr ? yesterdayStr : null);
-    
-    if (!expectedDate) return 0;
-
-    for (const d of dates) {
-      if (d === expectedDate) {
-        currentStreak++;
-        try {
-          const currDate = new Date(d + 'T00:00:00Z');
-          currDate.setUTCDate(currDate.getUTCDate() - 1);
-          expectedDate = currDate.toISOString().split('T')[0];
-        } catch {
-          break;
-        }
-      } else {
-        break;
-      }
-    }
-    return currentStreak;
-  })();
+  // Compute streak — same shared local-date calculation as the Home dashboard
+  // (lib/streak.ts), so Projects and Home always show the same value. Activity
+  // dates are stored as local date strings (see useAppStore.updateProgress).
+  const streak = calculateStreak(activityDates).currentStreak;
 
   return (
     <AchievementContext.Provider value={{

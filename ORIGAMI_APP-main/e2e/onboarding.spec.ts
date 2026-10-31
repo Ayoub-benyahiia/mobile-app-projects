@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { clearStorage } from './helpers';
+import { clearStorage, blockFirebase } from './helpers';
 
 test.describe('Onboarding Flow', () => {
   test.beforeEach(async ({ page }) => {
+    await blockFirebase(page);
     await page.goto('/');
     await clearStorage(page);
   });
@@ -28,8 +29,8 @@ test.describe('Onboarding Flow', () => {
     await expect(page.getByText('Your Recommended Fold')).toBeVisible();
     await page.getByRole('button', { name: /Explore Library/i }).click();
 
-    // Expect Home screen to load
-    await expect(page.getByText(/Welcome back/i)).toBeVisible();
+    // "Explore Library" routes to /browse — the Browse header confirms we're past onboarding
+    await expect(page.getByRole('heading', { name: 'Browse' })).toBeVisible();
 
     // Verify localStorage flag set
     const onboarded = await page.evaluate(() => localStorage.getItem('oristep:onboarding'));

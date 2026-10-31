@@ -9,7 +9,6 @@ interface DailyFoldProps {
   targetDailyFold: OrigamiPattern | null;
   isDailyCompleted: boolean | undefined;
   progress: any;
-  progress: any;
 }
 
 export function DailyFold({

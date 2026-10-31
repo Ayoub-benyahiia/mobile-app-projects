@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import Settings from '../Settings';
+import { Settings } from '../Settings';
 import { BrowserRouter } from 'react-router-dom';
 import { useThemeStore } from '../../store/useAppStore';
+import { AchievementProvider } from '../../context/AchievementContext';
 
 describe('Settings Page', () => {
   beforeEach(() => {
@@ -11,9 +12,11 @@ describe('Settings Page', () => {
 
   const renderSettings = () => {
     return render(
-      <BrowserRouter>
-        <Settings />
-      </BrowserRouter>
+      <AchievementProvider>
+        <BrowserRouter>
+          <Settings />
+        </BrowserRouter>
+      </AchievementProvider>
     );
   };
 
@@ -34,15 +37,16 @@ describe('Settings Page', () => {
 
   it('Auto-Advance buttons are clickable', () => {
     renderSettings();
-    const btn10 = screen.getByText('10s');
+    // Settings offers Off / 15s / 30s / 45s / 1m
     const btn15 = screen.getByText('15s');
     const btn30 = screen.getByText('30s');
-    
-    expect(btn10).toBeInTheDocument();
+    const btnOff = screen.getByText('Off');
+
     expect(btn15).toBeInTheDocument();
     expect(btn30).toBeInTheDocument();
-    
-    fireEvent.click(btn10);
+    expect(btnOff).toBeInTheDocument();
+
+    fireEvent.click(btn15);
     // You could verify the store updated via useProgressStore
   });
 

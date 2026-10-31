@@ -161,9 +161,11 @@ export function FoldMode() {
   const navigate = useNavigate();
   const data = useProgressStore();
   const { updateProgress, setAutoAdvanceInterval  } = data;
-  const getPatternBySlug = usePatternStore(state => state.getPatternBySlug);
+  // Subscribe to the patterns array (not the getter fn) so a cold deep-link
+  // re-renders once patterns arrive instead of staying "Pattern Not Found"
+  const patterns = usePatternStore(state => state.patterns);
 
-  const pattern = slug ? getPatternBySlug(slug) : undefined;
+  const pattern = slug ? patterns.find(p => p.slug === slug) : undefined;
   const progress = pattern ? data.progress[pattern.id] : null;
 
   // ── Core state ──────────────────────────────────────────────────────────────
@@ -378,7 +380,7 @@ export function FoldMode() {
       {/* ── Auto-advance ticker (lives here so it survives re-renders) ── */}
       <AutoAdvanceTicker
         interval={autoAdvanceInterval}
-        paused={timerPaused || showCompletion || isLoadingSteps}
+        paused={timerPaused || showCompletion || isLoadingSteps || showIntervalSheet}
         isLastStep={isLastStep}
         countdown={countdown}
         countdownRef={countdownRef}

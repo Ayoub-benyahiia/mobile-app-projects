@@ -277,7 +277,7 @@ export function Settings() {
               </div>
               <h2 className="text-3xl font-heading mb-3">Oristep</h2>
               <p className="text-ink-light font-medium text-[15px] leading-relaxed mb-6 px-2">
-                A mobile-first origami companion powered by Firebase Firestore with full offline support and local storage sync.
+                A mobile-first origami companion powered by Firebase Firestore content with full offline support and local storage.
               </p>
               <p className="text-[10px] uppercase font-bold tracking-widest text-ink/50 mb-8 px-2">Version 1.0.0</p>
               <button onClick={() => setShowAbout(false)}

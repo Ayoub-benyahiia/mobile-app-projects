@@ -25,9 +25,27 @@ export function Academy() {
     { label: 'Techniques', value: 'TECHNIQUES' },
   ];
 
-  const filteredLessons = lessons.filter(lesson => 
+  const filteredLessons = lessons.filter(lesson =>
     activeCategory === 'ALL' || lesson.category === activeCategory
   );
+
+  // Dedicated state for when the whole Academy is empty (vs a single empty collection)
+  const bothEmpty = lessons.length === 0 && quizzes.length === 0;
+
+  // Empty-state card — mirrors the Browse page's empty-state design language
+  function AcademyEmptyState({ icon: Icon, title, message }: { icon: React.ElementType; title: string; message: string }) {
+    return (
+      <div className="bg-paper rounded-[2.5rem] border border-crease-light border-dashed p-10 flex flex-col items-center justify-center text-center shadow-sm">
+        <div className="w-16 h-16 bg-paper-light rounded-full flex items-center justify-center mb-6 border border-crease-light">
+          <Icon className="w-6 h-6 text-ink-light" />
+        </div>
+        <h3 className="font-heading text-xl text-ink font-semibold mb-3">{title}</h3>
+        <p className="text-[15px] font-medium text-ink-light max-w-[220px] leading-relaxed">
+          {message}
+        </p>
+      </div>
+    );
+  }
 
   useEffect(() => {
     async function fetchAcademyData() {
@@ -94,82 +112,127 @@ export function Academy() {
             <Loader2 className="w-8 h-8 text-accent animate-spin" />
           </div>
         ) : activeTab === 'LESSONS' ? (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             className="space-y-4"
           >
-            {/* Category Filter */}
-            <div className="flex space-x-2 overflow-x-auto pb-2 scrollbar-hide">
-              {categories.map(cat => (
-                <button
-                  key={cat.value}
-                  onClick={() => setActiveCategory(cat.value)}
-                  className={cn(
-                    "px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors",
-                    activeCategory === cat.value 
-                      ? "bg-ink text-paper-light" 
-                      : "bg-paper text-ink border border-crease"
-                  )}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Lessons List */}
-            <div className="grid gap-4 mt-4 pb-8">
-              {filteredLessons.map((lesson, idx) => {
-                const isCompleted = academy?.completedLessons?.includes(lesson.id);
-                const hasImage = Boolean((lesson.imageUrl || lesson.coverImage) && !failedLessonImages[lesson.id]);
-
-                return (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: idx * 0.05 }}
-                    key={lesson.id}
-                    onClick={() => navigate(`/academy/lesson/${lesson.id}`)}
-                    className="relative overflow-hidden bg-paper rounded-2xl border border-crease p-4 cursor-pointer hover:border-accent/50 transition-colors shadow-sm"
-                  >
-                    <div className="flex space-x-4">
-                      {hasImage ? (
-                        <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0">
-                          <img 
-                            src={lesson.imageUrl || lesson.coverImage} 
-                            alt={lesson.title} 
-                            className="w-full h-full object-cover" 
-                            onError={() => setFailedLessonImages(prev => ({ ...prev, [lesson.id]: true }))}
-                          />
-                        </div>
-                      ) : (
-                        <div className="w-20 h-20 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
-                          <BookOpen className="w-8 h-8 text-accent" />
-                        </div>
+            {lessons.length === 0 ? (
+              bothEmpty ? (
+                <AcademyEmptyState
+                  icon={GraduationCap}
+                  title="The Academy is empty for now"
+                  message="New lessons and quizzes are on the way. Check back soon!"
+                />
+              ) : (
+                <AcademyEmptyState
+                  icon={BookOpen}
+                  title="No lessons available yet"
+                  message="New lessons are on the way. Check back soon to keep learning!"
+                />
+              )
+            ) : (
+              <>
+                {/* Category Filter */}
+                <div className="flex space-x-2 overflow-x-auto pb-2 scrollbar-hide">
+                  {categories.map(cat => (
+                    <button
+                      key={cat.value}
+                      onClick={() => setActiveCategory(cat.value)}
+                      className={cn(
+                        "px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors",
+                        activeCategory === cat.value
+                          ? "bg-ink text-paper-light"
+                          : "bg-paper text-ink border border-crease"
                       )}
-                      <div className="flex-1 min-w-0 flex flex-col justify-center">
-                        <h3 className="text-lg font-bold text-ink leading-tight mb-1 truncate">{lesson.title}</h3>
-                        <div className="flex items-center text-xs text-ink-light font-medium space-x-3">
-                          <span className="flex items-center">
-                            <Clock className="w-3.5 h-3.5 mr-1" />
-                            {lesson.readingTimeMinutes}m
-                          </span>
-                          <span className="flex items-center text-accent">
-                            <Award className="w-3.5 h-3.5 mr-1" />
-                            +{lesson.xpReward} XP
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    {isCompleted && (
-                      <div className="absolute top-3 right-3 bg-emerald-50 text-emerald-500 rounded-full p-1 border border-emerald-200 shadow-sm">
-                        <CheckCircle className="w-4 h-4" />
-                      </div>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </div>
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Lessons List */}
+                {filteredLessons.length === 0 ? (
+                  <AcademyEmptyState
+                    icon={BookOpen}
+                    title="No lessons in this category"
+                    message="Try another category to discover more lessons."
+                  />
+                ) : (
+                  <div className="grid gap-4 mt-4 pb-8">
+                    {filteredLessons.map((lesson, idx) => {
+                      const isCompleted = academy?.completedLessons?.includes(lesson.id);
+                      const hasImage = Boolean((lesson.imageUrl || lesson.coverImage) && !failedLessonImages[lesson.id]);
+
+                      return (
+                        <motion.div
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: idx * 0.05 }}
+                          key={lesson.id}
+                          onClick={() => navigate(`/academy/lesson/${lesson.id}`)}
+                          className="relative overflow-hidden bg-paper rounded-2xl border border-crease p-4 cursor-pointer hover:border-accent/50 transition-colors shadow-sm"
+                        >
+                          <div className="flex space-x-4">
+                            {hasImage ? (
+                              <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0">
+                                <img
+                                  src={lesson.imageUrl || lesson.coverImage}
+                                  alt={lesson.title}
+                                  className="w-full h-full object-cover"
+                                  onError={() => setFailedLessonImages(prev => ({ ...prev, [lesson.id]: true }))}
+                                />
+                              </div>
+                            ) : (
+                              <div className="w-20 h-20 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
+                                <BookOpen className="w-8 h-8 text-accent" />
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0 flex flex-col justify-center">
+                              <h3 className="text-lg font-bold text-ink leading-tight mb-1 truncate">{lesson.title}</h3>
+                              <div className="flex items-center text-xs text-ink-light font-medium space-x-3">
+                                <span className="flex items-center">
+                                  <Clock className="w-3.5 h-3.5 mr-1" />
+                                  {lesson.readingTimeMinutes}m
+                                </span>
+                                <span className="flex items-center text-accent">
+                                  <Award className="w-3.5 h-3.5 mr-1" />
+                                  +{lesson.xpReward} XP
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          {isCompleted && (
+                            <div className="absolute top-3 right-3 bg-emerald-50 text-emerald-500 rounded-full p-1 border border-emerald-200 shadow-sm">
+                              <CheckCircle className="w-4 h-4" />
+                            </div>
+                          )}
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </motion.div>
+        ) : quizzes.length === 0 ? (
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+          >
+            {bothEmpty ? (
+              <AcademyEmptyState
+                icon={GraduationCap}
+                title="The Academy is empty for now"
+                message="New lessons and quizzes are on the way. Check back soon!"
+              />
+            ) : (
+              <AcademyEmptyState
+                icon={GraduationCap}
+                title="No quizzes available yet"
+                message="Quizzes are coming soon. Keep folding and check back later!"
+              />
+            )}
           </motion.div>
         ) : (
           <motion.div 

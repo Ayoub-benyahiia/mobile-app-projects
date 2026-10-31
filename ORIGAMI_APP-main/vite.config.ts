@@ -110,9 +110,15 @@ export default defineConfig(() => {
             if (id.includes('lucide')) return 'vendor-icons';
             // Router (includes @remix-run internals)
             if (id.includes('react-router') || id.includes('@remix-run')) return 'vendor-router';
-            // React core + react-dom — must come after specifics
-            if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('react/jsx')) return 'vendor-react';
-            // All other node_modules (scheduler, clsx, etc.)
+            // React core + react-dom + scheduler + sync external store
+            if (
+              id.includes('/react/') ||
+              id.includes('/react-dom/') ||
+              id.includes('react/jsx') ||
+              id.includes('scheduler') ||
+              id.includes('use-sync-external-store')
+            ) return 'vendor-react';
+            // All other node_modules (clsx, etc.)
             return 'vendor-misc';
           },
         },

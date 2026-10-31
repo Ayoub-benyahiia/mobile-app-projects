@@ -14,7 +14,9 @@ export function Projects() {
   const patterns = usePatternStore(state => state.patterns);
   const [showAchievements, setShowAchievements] = useState(false);
 
-  const favoritePatterns = patterns.filter(p => (data.favorites ?? []).includes(p.id));
+  const favorites = data.favorites ?? [];
+
+  const favoritePatterns = patterns.filter(p => favorites.includes(p.id));
   
   const inProgressPatterns = patterns.filter(
     p => (data.progress ?? {})[p.id] && !(data.progress ?? {})[p.id].completed
@@ -115,7 +117,7 @@ export function Projects() {
                   key={pattern.id} 
                   pattern={pattern} 
                   progressPercentage={pct} 
-                  isFavorite={data.favorites.includes(pattern.id)}
+                  isFavorite={favorites.includes(pattern.id)}
                   onToggleFavorite={() => toggleFavorite(pattern.id)}
                   showActions={true}
                 />
@@ -173,7 +175,7 @@ export function Projects() {
                 key={pattern.id} 
                 pattern={pattern} 
                 completed={true}
-                isFavorite={data.favorites.includes(pattern.id)}
+                isFavorite={favorites.includes(pattern.id)}
                 onToggleFavorite={() => toggleFavorite(pattern.id)}
                 showActions={true}
               />

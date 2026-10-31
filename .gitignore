@@ -1,0 +1,5 @@
+.vercel
+.env*
+.zcode/
+gui-test-screenshots/
+node_modules/

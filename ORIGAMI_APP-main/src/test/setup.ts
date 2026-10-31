@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { vi } from 'vitest';
+import { vi, beforeAll, afterEach, afterAll } from 'vitest';
 
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
@@ -16,14 +16,9 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 });
 
-// Mock IndexedDB
-const mockIdb = {
-  open: vi.fn(),
-  deleteDatabase: vi.fn(),
-};
-Object.defineProperty(window, 'indexedDB', {
-  value: mockIdb,
-});
+// Real IndexedDB implementation for jsdom (jsdom ships none) — keeps
+// idb-keyval/storage functional under test
+import 'fake-indexeddb/auto';
 
 // Mock Capacitor Plugins
 vi.mock('@capacitor/status-bar', () => ({

@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { setOnboardingCompleted } from './helpers';
+import { setOnboardingCompleted, blockFirebase } from './helpers';
 
 test.describe('Settings & Modals', () => {
   test.beforeEach(async ({ page }) => {
+    await blockFirebase(page);
     await page.goto('/');
     await setOnboardingCompleted(page);
   });

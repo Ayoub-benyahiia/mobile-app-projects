@@ -7,7 +7,7 @@ import { resolve } from 'path';
 // Import patterns directly from the source code
 import { PATTERNS } from '../src/data';
 
-// Load .env file
+// Fail fast if the Firebase env is missing — never fall back to committed keys.
 const envPath = resolve(process.cwd(), '.env');
 try {
   const envConfig = dotenv.parse(readFileSync(envPath));
@@ -18,16 +18,19 @@ try {
   console.log("No .env file found or couldn't load it. Using existing env vars if present.");
 }
 
-const DEFAULT_PROJECT_ID = "oristep-481bf";
-
 const firebaseConfig = {
-  apiKey: process.env.VITE_FIREBASE_API_KEY || "AIzaSyDBw82KYzT2yHdBXkO3Fqd0ZnxLdSxRWWY",
-  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || `${DEFAULT_PROJECT_ID}.firebaseapp.com`,
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID,
-  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || `${DEFAULT_PROJECT_ID}.firebasestorage.app`,
-  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "220946091970",
-  appId: process.env.VITE_FIREBASE_APP_ID || "1:220946091970:web:37752e4800f24be60bd05b",
+  apiKey: process.env.VITE_FIREBASE_API_KEY,
+  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.VITE_FIREBASE_APP_ID,
 };
+
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+  console.error('❌ Missing VITE_FIREBASE_API_KEY / VITE_FIREBASE_PROJECT_ID. Add them to .env and retry.');
+  process.exit(1);
+}
 
 console.log(`Connecting migration to Firebase Project ID: ${firebaseConfig.projectId}`);
 
