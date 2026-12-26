@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Navigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { LessonReader } from '../components/academy/LessonReader';
+import { academyLessons } from '../data/academyData';
 import { getLessons } from '../services/lessonService';
 import { useProgressStore } from '../store/useAppStore';
 import { Lesson } from '../types';
@@ -13,18 +14,21 @@ export function LessonPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     async function fetchLessons() {
       setLoading(true);
       try {
         const lessonsData = await getLessons();
-        setLessons(lessonsData);
+        if (active) setLessons(lessonsData);
       } catch (error) {
-        console.error('Failed to fetch lessons:', error);
+        console.error('[Academy] Could not load lessons', error);
+        if (active) setLessons(academyLessons);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
-    fetchLessons();
+    void fetchLessons();
+    return () => { active = false; };
   }, []);
 
   const lesson = lessons.find(l => l.id === id);
@@ -38,7 +42,12 @@ export function LessonPage() {
   }
 
   if (!lesson) {
-    return <Navigate to="/academy" replace />;
+    return (
+      <section className="p-8 text-center">
+        <h1 className="text-xl font-bold">Lesson unavailable</h1>
+        <Link className="mt-4 inline-block underline" to="/academy">Back to Academy</Link>
+      </section>
+    );
   }
 
   const isCompleted = academy?.completedLessons?.includes(lesson.id);

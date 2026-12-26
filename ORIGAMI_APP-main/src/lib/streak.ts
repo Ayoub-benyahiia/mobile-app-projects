@@ -1,3 +1,12 @@
+import { storage } from './storage';
+
+export function readActivityDates(): string[] {
+  const saved = storage.getItem<unknown>('oristep:activityDates', []);
+  return Array.isArray(saved)
+    ? saved.filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date))
+    : [];
+}
+
 export function calculateStreak(activityDates: string[]) {
   const sortedDates = Array.from(new Set(activityDates)).sort((a, b) => b.localeCompare(a));
   

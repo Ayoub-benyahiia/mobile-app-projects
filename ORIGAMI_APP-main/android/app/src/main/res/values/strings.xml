@@ -4,4 +4,8 @@
     <string name="title_activity_main">Oristep</string>
     <string name="package_name">com.oristep.app</string>
     <string name="custom_url_scheme">com.oristep.app</string>
+    <string name="startup_opening">Opening Oristep…</string>
+    <string name="startup_failed">Oristep could not open. Try again. If the problem continues, update Android System WebView or Chrome.</string>
+    <string name="startup_retry">Try again</string>
+    <string name="startup_restart_manually">Close Oristep and open it again.</string>
 </resources>

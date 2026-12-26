@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Navigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { QuizRunner } from '../components/academy/QuizRunner';
+import { academyQuizzes } from '../data/academyData';
 import { getQuizzes } from '../services/quizService';
 import { useProgressStore } from '../store/useAppStore';
 import { Quiz } from '../types';
@@ -13,18 +14,21 @@ export function QuizPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     async function fetchQuizzes() {
       setLoading(true);
       try {
         const quizzesData = await getQuizzes();
-        setQuizzes(quizzesData);
+        if (active) setQuizzes(quizzesData);
       } catch (error) {
-        console.error('Failed to fetch quizzes:', error);
+        console.error('[Academy] Could not load quizzes', error);
+        if (active) setQuizzes(academyQuizzes);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
-    fetchQuizzes();
+    void fetchQuizzes();
+    return () => { active = false; };
   }, []);
 
   const quiz = quizzes.find(q => q.id === id);
@@ -38,7 +42,12 @@ export function QuizPage() {
   }
 
   if (!quiz) {
-    return <Navigate to="/academy" replace />;
+    return (
+      <section className="p-8 text-center">
+        <h1 className="text-xl font-bold">Quiz unavailable</h1>
+        <Link className="mt-4 inline-block underline" to="/academy">Back to Academy</Link>
+      </section>
+    );
   }
 
   const bestScore = academy?.quizScores?.[quiz.id] || 0;

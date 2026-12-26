@@ -9,23 +9,26 @@ import { Onboarding } from './pages/Onboarding';
 import { storage } from './lib/storage';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { InstallPrompt } from './components/InstallPrompt';
-import { notificationService } from './services/notificationService';
-import { isModalHandlingBack } from './hooks/useModalBackHandler';
+import { withTimeout } from './lib/withTimeout';
+import { listenForBackButton, isModalHandlingBack } from './hooks/useModalBackHandler';
 import { App as CapApp } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+
+function loadPage<T>(page: Promise<T>) {
+  return withTimeout(page, 'Page module load');
+}
 
 // All other pages are lazy-loaded to reduce initial bundle size
-const Home = lazy(() => import('./pages/Home').then(m => ({ default: m.Home })));
-const Browse = lazy(() => import('./pages/Browse').then(m => ({ default: m.Browse })));
-const PatternDetail = lazy(() => import('./pages/PatternDetail').then(m => ({ default: m.PatternDetail })));
-const FoldMode = lazy(() => import('./pages/FoldMode').then(m => ({ default: m.FoldMode })));
-const Projects = lazy(() => import('./pages/Projects').then(m => ({ default: m.Projects })));
-const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
-const PaperStash = lazy(() => import('./pages/PaperStash').then(m => ({ default: m.PaperStash })));
-const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
-const Academy = lazy(() => import('./pages/Academy').then(m => ({ default: m.Academy })));
-const LessonPage = lazy(() => import('./pages/LessonPage').then(m => ({ default: m.LessonPage })));
-const QuizPage = lazy(() => import('./pages/QuizPage').then(m => ({ default: m.QuizPage })));
+const Home = lazy(() => loadPage(import('./pages/Home')).then(m => ({ default: m.Home })));
+const Browse = lazy(() => loadPage(import('./pages/Browse')).then(m => ({ default: m.Browse })));
+const PatternDetail = lazy(() => loadPage(import('./pages/PatternDetail')).then(m => ({ default: m.PatternDetail })));
+const FoldMode = lazy(() => loadPage(import('./pages/FoldMode')).then(m => ({ default: m.FoldMode })));
+const Projects = lazy(() => loadPage(import('./pages/Projects')).then(m => ({ default: m.Projects })));
+const Settings = lazy(() => loadPage(import('./pages/Settings')).then(m => ({ default: m.Settings })));
+const PaperStash = lazy(() => loadPage(import('./pages/PaperStash')).then(m => ({ default: m.PaperStash })));
+const PrivacyPolicy = lazy(() => loadPage(import('./pages/PrivacyPolicy')).then(m => ({ default: m.PrivacyPolicy })));
+const Academy = lazy(() => loadPage(import('./pages/Academy')).then(m => ({ default: m.Academy })));
+const LessonPage = lazy(() => loadPage(import('./pages/LessonPage')).then(m => ({ default: m.LessonPage })));
+const QuizPage = lazy(() => loadPage(import('./pages/QuizPage')).then(m => ({ default: m.QuizPage })));
 
 const IS_DEV = import.meta.env.DEV;
 
@@ -41,30 +44,24 @@ function AppLoadingFallback() {
   );
 }
 
-interface EBProps { children: React.ReactNode }
+interface EBProps { children: React.ReactNode; route?: boolean }
 interface EBState { hasError: boolean; error: Error | null }
 
 class ErrorBoundary extends React.Component<EBProps, EBState> {
   state: EBState = { hasError: false, error: null };
   static getDerivedStateFromError(error: Error) { return { hasError: true, error }; }
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) { console.error(error, errorInfo); }
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) { console.error('[Oristep] Screen failed', error, errorInfo); }
   render() {
     if (this.state.hasError) {
       return (
         <div className="flex flex-col items-center justify-center min-h-screen w-full p-8 text-ink bg-paper-light relative z-[999]">
           <h1 className="text-2xl font-bold text-red-500 mb-4">Something went wrong</h1>
-          <pre className="text-xs bg-paper p-4 rounded overflow-auto border border-crease text-left w-full max-w-md text-ink-light">
-            {this.state.error?.message}
-            {IS_DEV && (
-              <>
-                {'\n'}
-                {this.state.error?.stack}
-              </>
-            )}
-          </pre>
+          <p>Oristep could not load this screen.</p>
+          {IS_DEV && <pre className="text-xs max-w-full overflow-auto">{this.state.error?.stack}</pre>}
+          {this.props.route && <a className="mt-4 underline" href="#/">Go home</a>}
           <button
             className="mt-6 px-6 py-2 bg-accent text-white rounded-lg font-semibold hover:opacity-90 transition-opacity"
-            onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload(); }}
+            onClick={() => { window.location.reload(); }}
           >
             Try Again
           </button>
@@ -81,38 +78,20 @@ function AppContent() {
   const isFoldMode = location.pathname.startsWith('/fold/');
   const fetchPatterns = usePatternStore(state => state.fetchPatterns);
 
-  useEffect(() => {
-    fetchPatterns();
-  }, [fetchPatterns]);
-
-  // C2: Android hardware back button handling
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-
-    const listener = CapApp.addListener('backButton', ({ canGoBack }) => {
-      // An open modal intercepts the back press itself (useModalBackHandler) —
-      // Capacitor fires all listeners, so skip navigation to avoid closing
-      // the modal AND navigating at the same time.
-      if (isModalHandlingBack()) return;
-      if (canGoBack) {
-        navigate(-1);
-      } else {
-        CapApp.minimizeApp();
-      }
-    });
-
-    return () => { listener.then(h => h.remove()); };
-  }, [navigate]);
-
-  const [onboardingState, setOnboardingState] = useState(() => {
-    return storage.getItem('oristep:onboarding', { completed: false, level: 'Beginner', interests: [] });
-  });
+  const [onboardingState, setOnboardingState] = useState(() =>
+    storage.getItem<{ completed: boolean; level: string; interests: string[] } | null>('oristep:onboarding', null),
+  );
+  const onboardingComplete = onboardingState?.completed === true;
 
   useEffect(() => {
-    if (onboardingState?.completed) {
-      // notificationService.initPushNotifications();
-    }
-  }, [onboardingState?.completed]);
+    if (onboardingComplete) void fetchPatterns();
+  }, [fetchPatterns, onboardingComplete]);
+
+  useEffect(() => listenForBackButton(({ canGoBack }) => {
+    if (isModalHandlingBack()) return;
+    if (canGoBack) return navigate(-1);
+    return CapApp.minimizeApp();
+  }), [navigate]);
 
   const handleOnboardingComplete = (data: { completed: boolean; level: string; interests: string[] }, navigateTo?: string) => {
     storage.setItem('oristep:onboarding', data);
@@ -131,12 +110,13 @@ function AppContent() {
            <button onClick={() => { localStorage.clear(); window.location.reload(); }} className="bg-red-500 text-white text-[10px] px-2 py-1 rounded shadow-sm opacity-50 hover:opacity-100 transition-opacity">DEV CLEAR</button>
         </div>
       )}
-      {!onboardingState?.completed ? (
+      {!onboardingComplete ? (
          <Onboarding onComplete={handleOnboardingComplete} />
       ) : (
         <>
           <div className="h-full overflow-y-auto scrollbar-hide">
-            <Suspense fallback={<AppLoadingFallback />}>
+            <ErrorBoundary key={location.pathname + location.search} route>
+              <Suspense fallback={<AppLoadingFallback />}>
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/browse" element={<Browse />} />
@@ -152,9 +132,10 @@ function AppContent() {
                 <Route path="*" element={<Home />} />
               </Routes>
             </Suspense>
+            </ErrorBoundary>
           </div>
-          <OfflineIndicator />
-          <InstallPrompt />
+          {!isFoldMode && <OfflineIndicator />}
+          {!isFoldMode && <InstallPrompt />}
           {!isFoldMode && <BottomNav />}
         </>
       )}

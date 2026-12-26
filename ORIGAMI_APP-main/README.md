@@ -77,7 +77,7 @@ cd android
 ./gradlew assembleDebug
 ```
 
-Release bundle:
+Release bundle (run the web build and Capacitor sync above before each release):
 ```bash
 cd android
 ./gradlew bundleRelease
@@ -94,4 +94,7 @@ Before Play Console upload, complete the remaining release tasks:
 - Host a public privacy policy URL.
 - Complete Play Console Data safety, content rating, target audience, ads, and app access declarations.
 - Prepare store listing copy, 512x512 icon, 1024x500 feature graphic, and phone screenshots.
-- Run internal or closed testing before production release.
+- Increment `versionCode` beyond the highest version already uploaded to Play.
+- Install the signed release from an internal test track. Test a clean cold launch and an in-place upgrade with saved progress, favorites and theme.
+- Repeat the cold launch in airplane mode and on a slow connection. Complete onboarding, open a bundled fold, and verify Academy and privacy policy remain reachable.
+- Check Android back navigation with an open dialog, resume from the background, and inspect logcat for native or WebView errors on an older supported device.

@@ -92,4 +92,24 @@ describe('Browse Page', () => {
     expect(screen.getByText('Lotus')).toBeInTheDocument();
     expect(screen.getByText('Jumping Frog')).toBeInTheDocument();
   });
+
+  it('omits empty phantom category chips and combines difficulty filter with Clear Filters', async () => {
+    renderBrowse();
+    await screen.findByText('Jumping Frog');
+
+    expect(screen.queryByRole('button', { name: 'Useful' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Beginner' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle filters' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByText('Rose')).toBeInTheDocument();
+    expect(screen.queryByText('Jumping Frog')).not.toBeInTheDocument();
+
+    // Combine with Animals -> 0 results -> Clear Filters restores all
+    fireEvent.click(screen.getByRole('button', { name: 'Animals' }));
+    expect(screen.getByText('No patterns found')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
+    expect(screen.getByText('Jumping Frog')).toBeInTheDocument();
+    expect(screen.getByText('Rose')).toBeInTheDocument();
+  });
 });

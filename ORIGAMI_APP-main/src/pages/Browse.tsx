@@ -4,7 +4,7 @@ import { PatternCard } from '../components/PatternCard';
 import { PatternCardSkeleton } from '../components/PatternCardSkeleton';
 import { Search, ChevronDown, X, Filter, Package } from 'lucide-react';
 import { useProgressStore, usePatternStore } from '../store/useAppStore';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { isSizeMatch, isTypeMatch } from '../lib/paperMatcher';
@@ -21,8 +21,9 @@ export function Browse() {
   const data = useProgressStore();
   const { toggleFavorite  } = data;
   const patterns = usePatternStore(state => state.patterns);
-  const isLoading = usePatternStore(state => state.isLoading);
+  const isLoading = usePatternStore(state => state.isLoading && state.patterns.length === 0);
   const location = useLocation();
+  const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 300);
@@ -38,63 +39,102 @@ export function Browse() {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const size = params.get('size');
-    const type = params.get('type');
-    if (size) setPaperSizeFilter(decodeURIComponent(size));
-    if (type) setPaperTypeFilter(decodeURIComponent(type));
+    setPaperSizeFilter(params.get('size'));
+    setPaperTypeFilter(params.get('type'));
   }, [location.search]);
 
-  const categories = ['All', 'Traditional', 'Animals', 'Flowers', 'Modular', 'Geometrical', 'Nature', 'Useful', 'Objects', 'Beginner'];
+  const categories = useMemo(() => {
+    const preferredOrder = ['Traditional', 'Animals', 'Flowers', 'Modular', 'Geometrical', 'Nature', 'Objects'];
+    const present = new Set(
+      patterns
+        .map(p => (typeof p.category === 'string' ? p.category.trim() : ''))
+        .filter(Boolean),
+    );
+    const ordered = preferredOrder.filter(cat => present.has(cat));
+    const extras = Array.from(present)
+      .filter(cat => !preferredOrder.includes(cat))
+      .sort((a, b) => a.localeCompare(b));
+    return ['All', ...ordered, ...extras];
+  }, [patterns]);
+
+  useEffect(() => {
+    if (categoryFilter !== 'All' && !categories.includes(categoryFilter)) {
+      setCategoryFilter('All');
+    }
+  }, [categories, categoryFilter]);
+
   const difficulties = ['All', 'Beginner', 'Intermediate', 'Advanced'];
   const times = ['Any time', 'Under 10 min', '10–20 min', '20+ min'];
   const sorts = ['Recommended', 'Easiest', 'Shortest', 'Longest', 'Most steps', 'Alphabetical'];
 
   const filteredAndSortedPatterns = useMemo(() => {
-    let result = patterns;
-    if (debouncedSearch.trim()) {
-      const q = debouncedSearch.toLowerCase();
-      result = result.filter(p =>
-        p.title?.toLowerCase().includes(q) ||
-        p.category?.toLowerCase().includes(q) ||
-        p.description?.toLowerCase().includes(q) ||
-        (p.tags ?? []).some(t => t?.toLowerCase().includes(q))
-      );
-    }
-    // Paper stash pre-filter (from PaperStash "Find Patterns for this Paper")
-    if (paperSizeFilter) {
-      result = result.filter(p => isSizeMatch(paperSizeFilter, p.paperSize));
-    }
-    if (paperTypeFilter) {
-      result = result.filter(p => isTypeMatch(paperTypeFilter, p.paperTypeRecommendation));
-    }
-    if (categoryFilter !== 'All') result = result.filter(p => p.category === categoryFilter);
-    if (difficultyFilter !== 'All') result = result.filter(p => p.difficulty === difficultyFilter);
-    if (timeFilter !== 'Any time') {
-      result = result.filter(p => {
-        const time = p.estimated_time_minutes ?? p.estimatedTimeMinutes;
-        if (timeFilter === 'Under 10 min') return time < 10;
-        if (timeFilter === '10–20 min') return time >= 10 && time <= 20;
-        if (timeFilter === '20+ min') return time > 20;
-        return true;
-      });
-    }
-    if (result.length > 0) {
-      result = [...result].sort((a, b) => {
-        switch (sortMethod) {
-          case 'Easiest': {
-            const diffMap: Record<string, number> = { Beginner: 1, Intermediate: 2, Advanced: 3 };
-            return diffMap[a.difficulty] - diffMap[b.difficulty];
+    try {
+      let result = Array.isArray(patterns) ? patterns : [];
+      if (debouncedSearch.trim()) {
+        const q = debouncedSearch.trim().toLowerCase();
+        result = result.filter(p =>
+          p.title?.toLowerCase().includes(q) ||
+          p.category?.toLowerCase().includes(q) ||
+          p.description?.toLowerCase().includes(q) ||
+          (Array.isArray(p.tags) && p.tags.some(t => typeof t === 'string' && t.toLowerCase().includes(q)))
+        );
+      }
+      // Paper stash pre-filter (from PaperStash "Find Patterns for this Paper")
+      if (paperSizeFilter) {
+        result = result.filter(p => isSizeMatch(paperSizeFilter, p.paperSize ?? p.paper_size ?? ''));
+      }
+      if (paperTypeFilter) {
+        result = result.filter(p => isTypeMatch(paperTypeFilter, p.paperTypeRecommendation ?? p.paper_type_recommendation ?? ''));
+      }
+      if (categoryFilter !== 'All') {
+        result = result.filter(p => (p.category ?? '').trim().toLowerCase() === categoryFilter.toLowerCase());
+      }
+      if (difficultyFilter !== 'All') {
+        result = result.filter(p => (p.difficulty ?? '').trim().toLowerCase() === difficultyFilter.toLowerCase());
+      }
+      if (timeFilter !== 'Any time') {
+        result = result.filter(p => {
+          const time = getEstimatedTime(p);
+          if (!Number.isFinite(time)) return false;
+          if (timeFilter === 'Under 10 min') return time < 10;
+          if (timeFilter === '10–20 min') return time >= 10 && time <= 20;
+          if (timeFilter === '20+ min') return time > 20;
+          return true;
+        });
+      }
+      if (result.length > 0) {
+        result = [...result].sort((a, b) => {
+          switch (sortMethod) {
+            case 'Easiest': {
+              const diffMap: Record<string, number> = { Beginner: 1, Intermediate: 2, Advanced: 3 };
+              return (diffMap[a.difficulty] ?? 99) - (diffMap[b.difficulty] ?? 99);
+            }
+            case 'Shortest': return getEstimatedTime(a) - getEstimatedTime(b);
+            case 'Longest': return getEstimatedTime(b) - getEstimatedTime(a);
+            case 'Most steps': return (b.totalSteps || 0) - (a.totalSteps || 0);
+            case 'Alphabetical': return (a.title ?? '').localeCompare(b.title ?? '');
+            default: return 0;
           }
-          case 'Shortest': return getEstimatedTime(a) - getEstimatedTime(b);
-          case 'Longest': return getEstimatedTime(b) - getEstimatedTime(a);
-          case 'Most steps': return b.totalSteps - a.totalSteps;
-          case 'Alphabetical': return a.title.localeCompare(b.title);
-          default: return 0;
-        }
-      });
+        });
+      }
+      return result;
+    } catch (error) {
+      console.error('[Browse] Failed to filter patterns', error);
+      return [];
     }
-    return result;
   }, [debouncedSearch, categoryFilter, difficultyFilter, timeFilter, sortMethod, patterns, paperSizeFilter, paperTypeFilter]);
+
+  const clearPaperFilter = () => {
+    setPaperSizeFilter(null);
+    setPaperTypeFilter(null);
+    if (location.search) {
+      try {
+        navigate('/browse', { replace: true });
+      } catch (error) {
+        console.warn('[Browse] Failed to clear paper filter query params', error);
+      }
+    }
+  };
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -102,9 +142,10 @@ export function Browse() {
     setDifficultyFilter('All');
     setTimeFilter('Any time');
     setSortMethod('Recommended');
-    setPaperSizeFilter(null);
-    setPaperTypeFilter(null);
+    clearPaperFilter();
   };
+
+  const hasDrawerFilters = difficultyFilter !== 'All' || timeFilter !== 'Any time' || sortMethod !== 'Recommended';
 
   return (
     <div className="pb-32 pt-12 space-y-6 max-w-md mx-auto min-h-screen flex flex-col text-ink">
@@ -125,6 +166,7 @@ export function Browse() {
               {searchQuery && (
                 <button 
                   onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
                   className="absolute right-4 top-1/2 -translate-y-1/2"
                 >
                   <X className="w-4 h-4 text-ink-light hover:text-ink" />
@@ -133,14 +175,19 @@ export function Browse() {
             </div>
             <button
               onClick={() => setShowFilters(!showFilters)}
+              aria-label="Toggle filters"
+              aria-expanded={showFilters}
               className={cn(
-                 "w-12 h-12 rounded-full flex items-center justify-center shrink-0 transition-all shadow-sm border",
-                 showFilters || difficultyFilter !== 'All' || timeFilter !== 'Any time' || sortMethod !== 'Recommended'
+                 "relative w-12 h-12 rounded-full flex items-center justify-center shrink-0 transition-all shadow-sm border",
+                 showFilters || hasDrawerFilters || paperSizeFilter || paperTypeFilter
                    ? "bg-ink text-paper-light border-ink"
                    : "bg-paper text-ink border-crease-light hover:border-ink/20"
               )}
             >
               <Filter className="w-5 h-5" />
+              {hasDrawerFilters && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-accent" aria-hidden="true" />
+              )}
             </button>
           </div>
         </header>
@@ -162,7 +209,7 @@ export function Browse() {
                   {paperTypeFilter && <span className="font-normal"> · {paperTypeFilter}</span>}
                 </p>
                 <button
-                  onClick={() => { setPaperSizeFilter(null); setPaperTypeFilter(null); }}
+                  onClick={clearPaperFilter}
                   aria-label="Remove paper filter"
                   className="w-6 h-6 flex items-center justify-center rounded-full bg-accent/20 text-accent hover:bg-accent/30 transition-colors"
                 >
@@ -284,7 +331,9 @@ export function Browse() {
            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
              {filteredAndSortedPatterns.map(pattern => {
                 const prog = data.progress[pattern.id];
-                const progressPercentage = prog ? ((prog.currentStepIndex + 1) / pattern.totalSteps) * 100 : 0;
+                const progressPercentage = prog && pattern.totalSteps > 0
+                  ? ((prog.currentStepIndex + 1) / pattern.totalSteps) * 100
+                  : 0;
                 return (
                   <PatternCard 
                     key={pattern.id} 

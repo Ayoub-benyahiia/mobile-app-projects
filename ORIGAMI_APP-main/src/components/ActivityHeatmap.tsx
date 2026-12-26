@@ -1,17 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { getHeatmapData } from '../lib/streak';
-import { storage } from '../lib/storage';
+import { getHeatmapData, readActivityDates } from '../lib/streak';
 import { cn } from '../lib/utils';
 
 export function ActivityHeatmap() {
   const [heatmap, setHeatmap] = useState(() => {
-    const dates = storage.getItem<string[]>('oristep:activityDates', []);
+    const dates = readActivityDates();
     return getHeatmapData(dates, 70);
   });
 
   useEffect(() => {
     const handleActivity = () => {
-      const dates = storage.getItem<string[]>('oristep:activityDates', []);
+      const dates = readActivityDates();
       setHeatmap(getHeatmapData(dates, 70));
     };
 

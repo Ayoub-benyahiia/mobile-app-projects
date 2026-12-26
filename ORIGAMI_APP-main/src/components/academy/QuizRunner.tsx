@@ -22,10 +22,13 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
   // Normalize questions array to handle both multi-question and single-question quiz documents
   const questionsList = useMemo(() => {
     if (Array.isArray(quiz?.questions) && quiz.questions.length > 0) {
-      return quiz.questions;
+      const playable = quiz.questions.filter(question =>
+        question && Array.isArray(question.options) && question.options.some(option => option != null),
+      );
+      if (playable.length > 0) return playable;
     }
     const qText = quiz?.question || (quiz as { text?: string })?.text || quiz?.title;
-    if (qText) {
+    if (typeof qText === 'string' && Array.isArray(quiz.options) && quiz.options.some(option => option != null)) {
       return [{
         id: quiz.id || 'q1',
         text: qText,
@@ -46,13 +49,13 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
   const getOptionText = (opt: any): string => {
     if (!opt) return '';
     if (typeof opt === 'string') return opt;
-    return opt.text || opt.label || String(opt);
+    return typeof opt.text === 'string' ? opt.text : typeof opt.label === 'string' ? opt.label : '';
   };
 
   // Helper to safely get question text
   const getQuestionText = (q: any): string => {
     if (!q) return '';
-    return q.question || q.text || '';
+    return typeof q.question === 'string' ? q.question : typeof q.text === 'string' ? q.text : '';
   };
 
   // Ensure options array is safe and normalized
@@ -64,15 +67,15 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
         id: `opt-${idx}`,
         text: opt,
         isCorrect: idx === correctIdx,
-        explanation: question.explanation || undefined,
+        explanation: typeof question.explanation === 'string' ? question.explanation : undefined,
       };
     }
     const optObj = opt as { id?: string; text?: string; isCorrect?: boolean; explanation?: string };
     return {
-      id: optObj.id || `opt-${idx}`,
+      id: optObj?.id || `opt-${idx}`,
       text: getOptionText(optObj),
-      isCorrect: typeof optObj.isCorrect === 'boolean' ? optObj.isCorrect : idx === correctIdx,
-      explanation: optObj.explanation || question.explanation || undefined,
+      isCorrect: typeof optObj?.isCorrect === 'boolean' ? optObj.isCorrect : idx === correctIdx,
+      explanation: typeof optObj?.explanation === 'string' ? optObj.explanation : typeof question.explanation === 'string' ? question.explanation : undefined,
     };
   });
 
@@ -102,7 +105,7 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
   // Handle empty questions list
   if (totalQuestions === 0) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-full p-6 bg-paper-light text-center">
+      <div className="flex flex-col items-center justify-center min-h-full p-6 pb-32 bg-paper-light text-center">
         <div className="bg-paper p-8 rounded-3xl shadow-xl border border-crease w-full max-w-sm">
           <h2 className="text-2xl font-bold text-ink mb-4">No Questions Available</h2>
           <p className="text-ink-light mb-6">This quiz doesn't have any questions yet.</p>
@@ -126,7 +129,7 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
     const earnedXP = perfect && bestScore < totalQuestions ? xpReward : 0;
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-full p-6 bg-paper-light text-center">
+      <div className="flex flex-col items-center justify-center min-h-full p-6 pb-32 bg-paper-light text-center">
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -163,12 +166,13 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
   }
 
   return (
-    <div className="flex flex-col min-h-full bg-paper-light">
+    <div className="flex flex-col min-h-full pb-32 bg-paper-light">
       {/* Header & Progress */}
       <div className="p-4 pt-[max(1rem,env(safe-area-inset-top))] bg-paper-light/90 backdrop-blur border-b border-crease-light sticky top-0 z-10">
         <div className="flex items-center mb-4">
           <button 
             onClick={() => navigate('/academy')}
+            aria-label="Back to Academy"
             className="p-2 -ml-2 rounded-full hover:bg-paper transition-colors"
           >
             <ChevronLeft className="w-6 h-6 text-ink-light" />
@@ -198,9 +202,9 @@ export function QuizRunner({ quiz, onComplete, bestScore = 0 }: QuizRunnerProps)
               
               if (showCorrectness) {
                 if (option.isCorrect) {
-                  optionClass = "bg-emerald-50 border-emerald-500 text-emerald-900";
+                  optionClass = "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200";
                 } else if (isSelected && !option.isCorrect) {
-                  optionClass = "bg-red-50 border-red-500 text-red-900";
+                  optionClass = "bg-red-50 dark:bg-red-950/50 border-red-500 text-red-900 dark:text-red-200";
                 } else {
                   optionClass = "bg-paper border-crease opacity-50";
                 }

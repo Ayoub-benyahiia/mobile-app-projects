@@ -2,7 +2,10 @@ import { create } from 'zustand';
 import { persist, StateStorage, createJSONStorage } from 'zustand/middleware';
 import { storage } from '../lib/storage';
 import { UserData, UserProgress, Paper, OrigamiPattern } from '../types';
-import { fetchPatterns } from '../services/patternService';
+import { PATTERNS } from '../data';
+import { withTimeout } from '../lib/withTimeout';
+import { Capacitor } from '@capacitor/core';
+import { readActivityDates } from '../lib/streak';
 
 import { StatusBar, Style } from '@capacitor/status-bar';
 
@@ -23,7 +26,7 @@ const zustandStorage: StateStorage = {
     }
   },
   removeItem: (name) => {
-    storage.removeItem(name);
+    return storage.removeItem(name).catch(error => console.error('[Storage] Store deletion failed', name, error));
   }
 };
 
@@ -31,6 +34,13 @@ const persistOptions = <T>(name: string) => ({
   name,
   storage: createJSONStorage<T>(() => zustandStorage),
 });
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+const strings = (value: unknown): string[] => Array.isArray(value)
+  ? value.filter((entry): entry is string => typeof entry === 'string')
+  : [];
 
 // --- PROGRESS & SETTINGS STORE (Legacy 'oristep_data_v1') ---
 interface ProgressStore extends UserData {
@@ -40,7 +50,7 @@ interface ProgressStore extends UserData {
   resetAllProgress: () => void;
   resetFavorites: () => void;
   resetStash: () => void;
-  resetAllData: () => void;
+  resetAllData: () => Promise<void>;
 
   setAutoAdvanceInterval: (seconds: number) => void;
   updateSettings: (settings: Partial<UserData['settings']>) => void;
@@ -80,7 +90,7 @@ export const useProgressStore = create<ProgressStore>()(
         // Use local date string to match streak.ts calculations (fixes H4 timezone mismatch)
         const d = new Date();
         const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const dates = storage.getItem<string[]>('oristep:activityDates', []);
+        const dates = readActivityDates();
         if (!dates.includes(today)) {
           // Clone array to produce a new reference so React detects the state change (fixes C4)
           const updated = [...dates, today].sort();
@@ -124,16 +134,10 @@ export const useProgressStore = create<ProgressStore>()(
       resetAllProgress: () => set({ progress: {} }),
       resetFavorites: () => set({ favorites: [] }),
       resetStash: () => set({ stash: defaultUserData.stash }),
-      resetAllData: () => {
+      resetAllData: async () => {
         set(defaultUserData);
-        // Wipe every persisted key (cache + localStorage + IndexedDB) so
-        // "delete all data" really deletes everything.
-        storage.clearAll();
-        // Let the async IndexedDB deletions flush before the page reloads.
-        setTimeout(() => window.location.reload(), 150);
+        await storage.clearAll();
       },
-
-
 
       setAutoAdvanceInterval: (seconds) => set((state) => ({
         settings: { ...state.settings, autoAdvanceInterval: seconds }
@@ -179,7 +183,37 @@ export const useProgressStore = create<ProgressStore>()(
         };
       })
     }),
-    persistOptions<ProgressStore>('oristep_data_v1')
+    {
+      ...persistOptions<ProgressStore>('oristep_data_v1'),
+      merge: (saved, current) => {
+        const data = asRecord(saved);
+        const settings = asRecord(data.settings);
+        const academy = asRecord(data.academy);
+        const progress = Object.fromEntries(Object.entries(asRecord(data.progress)).filter(([, value]) => {
+          const entry = asRecord(value);
+          return typeof entry.patternId === 'string' && Number.isInteger(entry.currentStepIndex);
+        })) as UserData['progress'];
+        return {
+          ...current,
+          favorites: strings(data.favorites),
+          progress,
+          stash: { ...current.stash, ...asRecord(data.stash) },
+          settings: {
+            ...current.settings,
+            ...settings,
+            reminderTime: { ...current.settings.reminderTime, ...asRecord(settings.reminderTime) },
+            autoAdvanceInterval: typeof settings.autoAdvanceInterval === 'number' && Number.isFinite(settings.autoAdvanceInterval)
+              ? Math.max(0, settings.autoAdvanceInterval) : current.settings.autoAdvanceInterval,
+          },
+          academy: {
+            completedLessons: strings(academy.completedLessons),
+            quizScores: Object.fromEntries(Object.entries(asRecord(academy.quizScores))
+              .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]))),
+            totalXP: typeof academy.totalXP === 'number' && Number.isFinite(academy.totalXP) ? academy.totalXP : 0,
+          },
+        };
+      },
+    }
   )
 );
 
@@ -210,7 +244,20 @@ export const usePaperStashStore = create<PaperStashStore>()(
       })),
       resetPaperStash: () => set({ papers: [] })
     }),
-    persistOptions<PaperStashStore>('oristep:paperStash')
+    {
+      ...persistOptions<PaperStashStore>('oristep:paperStash'),
+      merge: (saved, current) => {
+        const papers = asRecord(saved).papers;
+        return {
+          ...current,
+          papers: Array.isArray(papers) ? papers.filter(paper => {
+            const entry = asRecord(paper);
+            return ['id', 'color', 'size', 'type'].every(key => typeof entry[key] === 'string')
+              && Number.isFinite(entry.quantity) && (entry.notes == null || typeof entry.notes === 'string');
+          }) : [],
+        };
+      },
+    }
   )
 );
 
@@ -222,19 +269,19 @@ interface ThemeStore {
 }
 
 function applyTheme(theme: Theme) {
-  if (theme === 'dark') {
-    document.documentElement.classList.add('dark');
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  if (!Capacitor.isNativePlatform()) return;
+
+  void (async () => {
     try {
-      StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: '#09090b' }).catch(() => {});
-    } catch {}
-  } else {
-    document.documentElement.classList.remove('dark');
-    try {
-      StatusBar.setStyle({ style: Style.Light }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: '#F9F7F4' }).catch(() => {});
-    } catch {}
-  }
+      await Promise.all([
+        StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light }),
+        StatusBar.setBackgroundColor({ color: theme === 'dark' ? '#09090b' : '#F9F7F4' }),
+      ]);
+    } catch (error) {
+      console.warn('[Status bar] Could not apply theme', error);
+    }
+  })();
 }
 
 export const useThemeStore = create<ThemeStore>()(
@@ -246,7 +293,13 @@ export const useThemeStore = create<ThemeStore>()(
         set({ theme: newTheme });
       }
     }),
-    persistOptions<ThemeStore>('oristep:theme')
+    {
+      ...persistOptions<ThemeStore>('oristep:theme'),
+      merge: (saved, current) => ({
+        ...current,
+        theme: (saved === 'dark' || asRecord(saved).theme === 'dark') ? 'dark' : 'light',
+      }),
+    }
   )
 );
 
@@ -263,18 +316,29 @@ interface PatternStore {
   getPatternBySlug: (slug: string) => OrigamiPattern | undefined;
 }
 
+let catalogRefreshed = false;
+
 export const usePatternStore = create<PatternStore>((set, get) => ({
-  patterns: [],
+  patterns: PATTERNS,
   isLoading: false,
   error: null,
   fetchPatterns: async () => {
-    if (get().patterns.length > 0) return;
+    if (get().isLoading || catalogRefreshed) return;
     set({ isLoading: true, error: null });
     try {
+      const { fetchPatterns } = await withTimeout(import('../services/patternService'), 'Catalog module load');
       const patterns = await fetchPatterns();
-      set({ patterns, isLoading: false });
-    } catch (err: any) {
-      set({ error: err.message || 'Failed to fetch patterns', isLoading: false });
+      if (patterns.length > 0) {
+        const slugs = new Set(patterns.map(pattern => pattern.slug));
+        const ids = new Set(patterns.map(pattern => pattern.id));
+        set({ patterns: [...patterns, ...PATTERNS.filter(pattern => !slugs.has(pattern.slug) && !ids.has(pattern.id))] });
+      }
+      catalogRefreshed = true;
+    } catch (error) {
+      console.error('[Catalog] Refresh failed', error);
+      set({ error: 'Could not refresh patterns' });
+    } finally {
+      set({ isLoading: false });
     }
   },
   getPatternById: (id: string) => get().patterns.find(p => p.id === id),

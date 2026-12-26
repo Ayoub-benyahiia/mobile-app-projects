@@ -54,4 +54,18 @@ describe('Settings Page', () => {
     renderSettings();
     expect(screen.getByText(/Reset Onboarding/i)).toBeInTheDocument();
   });
+
+  it('renders About, Privacy Policy link, and Contact modal with email & copy action', () => {
+    renderSettings();
+    expect(screen.getByText('Version 1.0.1')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', '/privacy-policy');
+
+    fireEvent.click(screen.getByRole('button', { name: /About Oristep/i }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Contact \/ Feedback/i }));
+    expect(screen.getByRole('link', { name: 'ouhsineabdelali@gmail.com' })).toHaveAttribute('href', 'mailto:ouhsineabdelali@gmail.com');
+    expect(screen.getByRole('button', { name: /Copy Email/i })).toBeInTheDocument();
+  });
 });

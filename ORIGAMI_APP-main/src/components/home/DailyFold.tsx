@@ -48,7 +48,9 @@ export function DailyFold({
             <OptimizedImage
               src={targetDailyFold.thumbnail || targetDailyFold.imageUrl}
               alt={targetDailyFold.title}
-              className="absolute inset-0 w-full h-full mix-blend-multiply dark:mix-blend-normal opacity-90"
+              slug={targetDailyFold.slug}
+              category={targetDailyFold.category}
+              className="absolute inset-0 w-full h-full"
               loading="eager"
               placeholderColor={targetDailyFold.imagePlaceholder}
               generateSrcSet={true}

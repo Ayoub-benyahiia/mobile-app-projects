@@ -1,143 +1,64 @@
 import { collection, getDocs } from "firebase/firestore";
-import { db } from '../lib/firebase';
+import { db, authPromise } from '../lib/firebase';
 import { Lesson } from '../types';
 import { storage } from '../lib/storage';
 import { academyLessons } from '../data/academyData';
 
-const isDev = import.meta.env.DEV;
+import { withTimeout } from '../lib/withTimeout';
+
+const CACHE_KEY = 'oristep_cache_lessons';
+let refresh: Promise<Lesson[]> | undefined;
 
 export async function getLessons(): Promise<Lesson[]> {
-  const CACHE_KEY = 'oristep_cache_lessons';
-
-  // Stale-while-revalidate: return cached data immediately for fast UI,
-  // then refresh cache in the background for next load (fixes H1 permanent cache-lock)
-  const cached = storage.getItem<Lesson[] | null>(CACHE_KEY, null);
-  if (cached && cached.length > 0) {
-    if (isDev) console.log("[Firestore] Cache hit - returning cached lessons, refreshing in background");
-    // Fire background refresh (non-blocking)
-    fetchFreshLessons(CACHE_KEY).catch(err => {
-      if (isDev) console.warn("[Firestore] Background lesson refresh failed:", err);
-    });
-    return cached;
-  }
-
-  if (isDev) console.log("[Firestore] Starting getLessons()");
-  
-  if (!db) {
-    if (isDev) console.log("[Firestore] Database not initialized, falling back to local mock data");
+  const rawCache = storage.getItem<unknown>(CACHE_KEY, null);
+  const cached = Array.isArray(rawCache)
+    ? rawCache.filter((entry): entry is Lesson => entry && typeof entry.id === 'string' && typeof entry.title === 'string')
+    : [];
+  refresh ??= fetchFreshLessons().catch(error => {
+    console.error('[Firestore] Could not refresh lessons', error);
     return academyLessons;
-  }
-
-  try {
-    if (isDev) console.log("[Firestore] Querying lessons collection");
-    const lessonsRef = collection(db, 'lessons');
-    const querySnapshot = await getDocs(lessonsRef);
-
-    if (isDev) console.log(`[Firestore] Query completed, found ${querySnapshot.docs.length} documents`);
-
-    if (querySnapshot.empty) {
-      if (isDev) console.warn("[Firestore] No lessons found in database, falling back to local mock data");
-      return academyLessons;
-    }
-
-    const mappedLessons: Lesson[] = querySnapshot.docs.map(doc => {
-      const data = doc.data();
-      
-      // Image field fallback chain: imageUrl -> thumbnailUrl -> coverImage
-      const rawImage = data.imageUrl || data.thumbnailUrl || data.coverImage;
-      const image = (typeof rawImage === 'string' && rawImage.trim().length > 0) ? rawImage.trim() : undefined;
-
-      // Duration/readTime fallback
-      const duration = data.duration || data.readTime || data.readingTimeMinutes 
-        ? `${data.readingTimeMinutes || 5} min` 
-        : '5 min';
-
-      const readingTimeMinutes = data.readingTimeMinutes || data.readTime 
-        ? (typeof data.readTime === 'string' ? parseInt(data.readTime) || 5 : data.readTime)
-        : 5;
-
-      return {
-        id: doc.id,
-        title: data.title || '',
-        category: (data.category || 'FOLD_SYMBOLS') as Lesson['category'],
-        description: data.description || undefined,
-        readingTimeMinutes: readingTimeMinutes,
-        duration: duration,
-        imageUrl: image,
-        coverImage: data.coverImage || undefined,
-        thumbnailUrl: data.thumbnailUrl || undefined,
-        content: data.content || '',
-        xpReward: Number(data.xpReward || data.xp || 50),
-      };
-    });
-
-    // Cache the fresh data
-    storage.setItem(CACHE_KEY, mappedLessons);
-    if (isDev) console.log(`[Firestore] Successfully fetched and cached ${mappedLessons.length} lessons`);
-    return mappedLessons;
-
-  } catch (err: unknown) {
-    const error = err as Error & { code?: string };
-    console.error("[Firestore] Error fetching lessons:", error.message);
-    if (isDev) {
-      console.error("[Firestore] Error details:", {
-        message: error.message,
-        code: error.code,
-        stack: error.stack
-      });
-    }
-    if (error.message?.toLowerCase().includes('network') || error.message?.toLowerCase().includes('offline')) {
-      window.dispatchEvent(new Event('oristep-network-error'));
-    }
-    try {
-      const fallbackCached = storage.getItem<Lesson[] | null>(CACHE_KEY, null);
-      if (fallbackCached) {
-        if (isDev) console.log("[Firestore] Error fallback - returning cached lessons");
-        return fallbackCached;
-      }
-    } catch(e) {
-      console.error("[Firestore] Cache read error during fallback:", e);
-    }
-    if (isDev) console.log("[Firestore] Error fallback - returning local mock data");
-    return academyLessons;
-  }
+  }).finally(() => { refresh = undefined; });
+  return cached.length ? cached : refresh;
 }
 
-// Background refresh helper for stale-while-revalidate pattern
-async function fetchFreshLessons(CACHE_KEY: string): Promise<void> {
-  if (!db) return;
-  try {
-    const lessonsRef = collection(db, 'lessons');
-    const querySnapshot = await getDocs(lessonsRef);
-    if (!querySnapshot.empty) {
-      const mappedLessons: Lesson[] = querySnapshot.docs.map(doc => {
-        const data = doc.data();
-        const rawImage = data.imageUrl || data.thumbnailUrl || data.coverImage;
-        const image = (typeof rawImage === 'string' && rawImage.trim().length > 0) ? rawImage.trim() : undefined;
-        const duration = data.duration || data.readTime || data.readingTimeMinutes
-          ? `${data.readingTimeMinutes || 5} min`
-          : '5 min';
-        const readingTimeMinutes = data.readingTimeMinutes || data.readTime
-          ? (typeof data.readTime === 'string' ? parseInt(data.readTime) || 5 : data.readTime)
-          : 5;
-        return {
-          id: doc.id,
-          title: data.title || '',
-          category: (data.category || 'FOLD_SYMBOLS') as Lesson['category'],
-          description: data.description || undefined,
-          readingTimeMinutes,
-          duration,
-          imageUrl: image,
-          coverImage: data.coverImage || undefined,
-          thumbnailUrl: data.thumbnailUrl || undefined,
-          content: data.content || '',
-          xpReward: Number(data.xpReward || data.xp || 50),
-        };
-      });
-      storage.setItem(CACHE_KEY, mappedLessons);
-      if (isDev) console.log(`[Firestore] Background refresh: cached ${mappedLessons.length} lessons`);
-    }
-  } catch (err) {
-    if (isDev) console.warn("[Firestore] Background lesson refresh error:", err);
-  }
+async function fetchFreshLessons(): Promise<Lesson[]> {
+  if (!db) return academyLessons;
+  const reference = collection(db, 'lessons');
+  const snapshot = await withTimeout((async () => {
+    await withTimeout(authPromise, 'Firebase anonymous sign-in', 8500);
+    return getDocs(reference);
+  })(), 'Firestore lessons query');
+  if (snapshot.empty) return academyLessons;
+
+  const mappedLessons: Lesson[] = snapshot.docs.map(doc => {
+    const data = doc.data();
+
+    // Image field fallback chain: imageUrl -> thumbnailUrl -> coverImage
+    const rawImage = data.imageUrl || data.thumbnailUrl || data.coverImage;
+    const image = (typeof rawImage === 'string' && rawImage.trim().length > 0) ? rawImage.trim() : undefined;
+
+    // Duration/readTime fallback
+    const duration = data.duration || data.readTime || data.readingTimeMinutes
+      ? `${data.readingTimeMinutes || 5} min`
+      : '5 min';
+
+    const readingTimeMinutes = parseInt(String(data.readingTimeMinutes ?? data.readTime ?? 5), 10) || 5;
+
+    return {
+      id: doc.id,
+      title: typeof data.title === 'string' ? data.title : '',
+      category: (data.category || 'FOLD_SYMBOLS') as Lesson['category'],
+      description: typeof data.description === 'string' ? data.description : undefined,
+      readingTimeMinutes: readingTimeMinutes,
+      duration: duration,
+      imageUrl: image,
+      coverImage: typeof data.coverImage === 'string' ? data.coverImage : undefined,
+      thumbnailUrl: typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl : undefined,
+      content: typeof data.content === 'string' ? data.content : '',
+      xpReward: Number(data.xpReward || data.xp || 50),
+    };
+  });
+
+  storage.setItem(CACHE_KEY, mappedLessons);
+  return mappedLessons;
 }

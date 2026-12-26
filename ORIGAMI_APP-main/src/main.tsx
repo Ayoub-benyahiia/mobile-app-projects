@@ -1,40 +1,47 @@
-import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
-import App from './App';
-import './index.css';
+import { StrictMode, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
 import { storage } from './lib/storage';
-import { registerSW } from 'virtual:pwa-register';
-import { Capacitor } from '@capacitor/core';
+import { withTimeout } from './lib/withTimeout';
+import './index.css';
 
-// Register Service Worker only on web — avoid conflicts inside Capacitor native WebView
-if (!Capacitor.isNativePlatform()) {
-  registerSW({ immediate: true });
+function StartupComplete() {
+  useEffect(() => {
+    document.getElementById('startup-status')?.remove();
+    document.documentElement.setAttribute('data-oristep-startup', 'ready');
+  }, []);
+  return null;
 }
 
-const rootEl = document.getElementById('root');
-if (!rootEl) {
-  throw new Error('Root element not found. Make sure there is a <div id="root"> in your index.html.');
-}
+async function start() {
+  const rootElement = document.getElementById('root');
+  if (!rootElement) throw new Error('Missing React mount point');
 
-const root = createRoot(rootEl);
-
-// Render initial loading state
-root.render(
-  <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', background: '#F9F7F4' }}>
-    <div style={{ width: 40, height: 40, border: '3px solid #EBE6DE', borderTopColor: '#5A5A40', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-    <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-  </div>
-);
-
-// Initialize storage and then render the app
-storage.init().catch((err) => {
-  if (import.meta.env.DEV) {
-    console.error('Storage init failed, rendering app anyway:', err);
-  }
-}).finally(() => {
-  root.render(
+  await storage.init();
+  // Zustand creates and hydrates its stores while App's modules evaluate.
+  const { default: App } = await withTimeout(import('./App'), 'App module load');
+  createRoot(rootElement).render(
     <StrictMode>
       <App />
-    </StrictMode>
+      <StartupComplete />
+    </StrictMode>,
   );
+
+  try {
+    const { Capacitor } = await import('@capacitor/core');
+    if (!Capacitor.isNativePlatform()) {
+      const { registerSW } = await import('virtual:pwa-register');
+      registerSW({ immediate: true, onRegisterError: error => console.warn('[PWA] Registration failed', error) });
+    }
+  } catch (error) {
+    console.warn('[PWA] Setup failed', error);
+  }
+}
+
+void start().catch(error => {
+  console.error('[Startup] Could not mount Oristep', error);
+  const message = document.getElementById('startup-message');
+  if (message) {
+    message.textContent = 'Oristep could not start. Reload to try again.';
+    document.documentElement.setAttribute('data-oristep-startup', 'recovery');
+  }
 });

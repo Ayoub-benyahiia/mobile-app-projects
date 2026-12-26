@@ -10,17 +10,9 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      {
-        name: 'remove-crossorigin',
-        enforce: 'post',
-        transformIndexHtml(html) {
-          return html.replace(/<(script|link)[^>]*>/g, (match) => {
-            return match.replace(/\scrossorigin(="anonymous")?/g, '');
-          });
-        }
-      },
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: null,
         includeAssets: ['favicon.svg', 'favicon.ico', 'robots.txt', 'apple-touch-icon.png'],
         manifest: {
           name: 'Oristep - Premium Origami Lab',
@@ -97,32 +89,6 @@ export default defineConfig(() => {
     },
     build: {
       cssCodeSplit: false,
-      // Raise the warning threshold — Android WebView handles this well
-      chunkSizeWarningLimit: 700,
-      rollupOptions: {
-        output: {
-          // Function form is required to intercept React internals by file path
-          manualChunks(id) {
-            if (!id.includes('node_modules')) return undefined;
-            // Animation library — heaviest dep, split first
-            if (id.includes('motion')) return 'vendor-motion';
-            // Lucide icons — large static set
-            if (id.includes('lucide')) return 'vendor-icons';
-            // Router (includes @remix-run internals)
-            if (id.includes('react-router') || id.includes('@remix-run')) return 'vendor-router';
-            // React core + react-dom + scheduler + sync external store
-            if (
-              id.includes('/react/') ||
-              id.includes('/react-dom/') ||
-              id.includes('react/jsx') ||
-              id.includes('scheduler') ||
-              id.includes('use-sync-external-store')
-            ) return 'vendor-react';
-            // All other node_modules (clsx, etc.)
-            return 'vendor-misc';
-          },
-        },
-      },
     },
   };
 });

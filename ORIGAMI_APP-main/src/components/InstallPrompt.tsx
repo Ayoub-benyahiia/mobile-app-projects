@@ -1,3 +1,5 @@
+import { withTimeout } from '../lib/withTimeout';
+import { storage } from '../lib/storage';
 import { useState, useEffect } from 'react';
 import { Download, X } from 'lucide-react';
 
@@ -18,16 +20,7 @@ export function InstallPrompt() {
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      // Check if user already dismissed it recently via storage
-      let dismissed: string | null = null;
-      try {
-        dismissed = localStorage.getItem('oristep:installDismissed');
-      } catch {
-        // Safari Private Mode or storage access blocked — ignore
-      }
-      if (!dismissed) {
-        setShowPrompt(true);
-      }
+      if (!storage.getItem('oristep:installDismissed', false)) setShowPrompt(true);
     };
 
     window.addEventListener('beforeinstallprompt', handler);
@@ -36,27 +29,21 @@ export function InstallPrompt() {
 
   const handleInstall = async () => {
     if (!deferredPrompt) return;
+    setDeferredPrompt(null);
+    setShowPrompt(false);
     try {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') {
-        setShowPrompt(false);
-        setDeferredPrompt(null);
-      }
-    } catch {
-      // Install prompt failed or was dismissed unexpectedly — fail silently
-      setShowPrompt(false);
-      setDeferredPrompt(null);
+      await withTimeout(Promise.all([
+        deferredPrompt.prompt(),
+        deferredPrompt.userChoice,
+      ]), 'Browser install prompt', 60_000);
+    } catch (error) {
+      console.warn('[Install] Browser prompt could not complete', error);
     }
   };
 
   const handleDismiss = () => {
     setShowPrompt(false);
-    try {
-      localStorage.setItem('oristep:installDismissed', 'true');
-    } catch {
-      // Safari Private Mode or storage access blocked — ignore
-    }
+    storage.setItem('oristep:installDismissed', true);
   };
 
   if (!showPrompt) return null;

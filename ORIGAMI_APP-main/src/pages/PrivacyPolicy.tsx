@@ -6,11 +6,25 @@ import { PrivacyPolicyContent } from '../components/PrivacyPolicyContent';
 export function PrivacyPolicy() {
   const navigate = useNavigate();
 
+  const handleBack = () => {
+    try {
+      if (window.history.length > 1) {
+        navigate(-1);
+      } else {
+        navigate('/settings', { replace: true });
+      }
+    } catch {
+      navigate('/settings', { replace: true });
+    }
+  };
+
   return (
     <div className="pb-32 px-5 pt-8 space-y-8 max-w-md mx-auto min-h-screen text-ink relative">
       <header className="flex items-center gap-4 relative z-10">
         <button 
-          onClick={() => navigate(-1)}
+          type="button"
+          onClick={handleBack}
+          aria-label="Go back"
           className="w-10 h-10 rounded-full bg-paper flex items-center justify-center text-ink shadow-sm border border-crease-light active:scale-95 transition-all"
         >
           <ChevronLeft className="w-6 h-6 -ml-1" />

@@ -19,6 +19,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'The most classic origami figure, symbolizing hope and healing.',
     tags: ['classic', 'bird', 'traditional'],
     imagePlaceholder: 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)',
+    thumbnail: '/models/paper-crane.webp',
     steps: [
       { stepNumber: 1, step_number: 1, title: 'Initial Fold', crease_type: 'Valley', creaseType: 'Valley', instruction: 'Start with a square piece of paper, colored side up. Fold in half diagonally to form a triangle.', hint: 'Make sure the edges line up perfectly before pressing the crease down.' },
       { stepNumber: 2, step_number: 2, title: 'Second Triangle', crease_type: 'Valley', creaseType: 'Valley', instruction: 'Fold the triangle in half again to make a smaller triangle.' },
@@ -47,6 +48,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'A fun, interactive model that flips when you press its back.',
     tags: ['action', 'fun', 'amphibian'],
     imagePlaceholder: 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)',
+    thumbnail: '/models/jumping-frog.webp',
     steps: [
       { stepNumber: 1, title: 'Center Crease', instruction: 'Start with a square paper. Fold in half top to bottom.' },
       { stepNumber: 2, title: 'X Crease', instruction: 'Fold the top square diagonally both ways to form an X crease.' },
@@ -72,6 +74,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'A beautiful and complex floral design that opens up symmetrically.',
     tags: ['floral', 'decorative', 'complex'],
     imagePlaceholder: 'linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%)',
+    thumbnail: '/models/lotus-flower.webp',
     steps: [
       { stepNumber: 1, title: 'Blintz Base', instruction: 'Fold all four corners into the center of the square.' },
       { stepNumber: 2, title: 'Second Blintz', instruction: 'Fold the new corners into the center again.' },
@@ -98,6 +101,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'A simple, sturdy paper boat that can actually float.',
     tags: ['classic', 'easy', 'water'],
     imagePlaceholder: 'linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%)',
+    thumbnail: '/models/paper-boat.webp',
     steps: [
       { stepNumber: 1, title: 'Half Fold', instruction: 'Start with a rectangular piece of paper. Fold it in half top to bottom.' },
       { stepNumber: 2, title: 'Center Crease', instruction: 'Fold in half left to right to create a center crease, then unfold.' },
@@ -124,6 +128,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'A delicate and elegant origami butterfly perfect for decoration.',
     tags: ['insect', 'delicate', 'decoration'],
     imagePlaceholder: 'linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%)',
+    thumbnail: '/models/butterfly.webp',
     steps: [
       { stepNumber: 1, title: 'Waterbomb Base', instruction: 'Create a waterbomb base from a square piece of paper.' },
       { stepNumber: 2, title: 'Top Points', instruction: 'Fold the top two points of the triangle down to meet the bottom center edge.' },
@@ -148,6 +153,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'Tiny, puffy stars folded from long strips. Often made in jars for good luck.',
     tags: ['tiny', 'gift', 'strip'],
     imagePlaceholder: 'linear-gradient(135deg, #f6d365 0%, #fda085 100%)',
+    thumbnail: '/models/lucky-star.webp',
     steps: [
       { stepNumber: 1, title: 'Make a Knot', instruction: 'Take a paper strip and tie a simple overhand knot near one end.' },
       { stepNumber: 2, title: 'Flatten Pentagon', instruction: 'Gently pull the knot tight and flatten it into a neat pentagon shape.' },
@@ -171,6 +177,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'A very simple face model that is easy to teach to children.',
     tags: ['easy', 'animal', 'cute'],
     imagePlaceholder: 'linear-gradient(135deg, #ff9a44 0%, #fc6076 100%)',
+    thumbnail: '/models/fox-face.webp',
     steps: [
       { stepNumber: 1, title: 'Diagonal Fold', instruction: 'Fold your square paper in half diagonally to make a triangle.' },
       { stepNumber: 2, title: 'Side Points', instruction: 'Fold both side points up to meet the top point, forming a smaller square.' },
@@ -194,6 +201,7 @@ export const PATTERNS: OrigamiPattern[] = [
     description: 'A geometric cube constructed from six identical Sonobe units.',
     tags: ['geometric', 'unit', '3D'],
     imagePlaceholder: 'linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%)',
+    thumbnail: '/models/modular-cube.webp',
     steps: [
       { stepNumber: 1, title: 'Center Crease', instruction: 'Take one square. Fold it in half to make a vertical center crease.' },
       { stepNumber: 2, title: 'Cupboard Fold', instruction: 'Fold the left and right edges into the center crease.' },

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import DOMPurify from 'dompurify';
 import { Lesson } from '../../types';
 import { Clock, CheckCircle, ChevronLeft, BookOpen, Sparkles } from 'lucide-react';
@@ -28,22 +28,31 @@ export function LessonReader({ lesson, onComplete, isCompleted }: LessonReaderPr
   const navigate = useNavigate();
   const [completing, setCompleting] = useState(false);
   const [coverImgError, setCoverImgError] = useState(false);
+  const completeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (completeTimerRef.current !== null) clearTimeout(completeTimerRef.current);
+    };
+  }, []);
 
   const handleComplete = () => {
-    if (isCompleted) return;
+    if (isCompleted || completing) return;
     setCompleting(true);
-    setTimeout(() => {
+    completeTimerRef.current = setTimeout(() => {
+      completeTimerRef.current = null;
       onComplete();
       setCompleting(false);
     }, 600);
   };
 
   return (
-    <div className="flex flex-col min-h-full pb-20 bg-paper-light">
+    <div className="flex flex-col min-h-full pb-32 bg-paper-light">
       {/* Header */}
       <div className="sticky top-0 z-10 flex items-center p-4 pt-[max(1rem,env(safe-area-inset-top))] bg-paper-light/90 backdrop-blur border-b border-crease-light">
         <button 
           onClick={() => navigate('/academy')}
+          aria-label="Back to Academy"
           className="p-2 -ml-2 rounded-full hover:bg-paper transition-colors"
         >
           <ChevronLeft className="w-6 h-6 text-ink-light" />

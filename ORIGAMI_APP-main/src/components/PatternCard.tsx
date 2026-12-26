@@ -6,6 +6,7 @@ import { cn } from '../lib/utils';
 import { motion } from 'motion/react';
 import {  useProgressStore  } from '../store/useAppStore';
 import { OptimizedImage } from './OptimizedImage';
+import { resolveVisualGradient } from './OrigamiArtwork';
 
 interface PatternCardProps {
   key?: React.Key | string | number;
@@ -24,12 +25,7 @@ export function PatternCard({ pattern, completed, progressPercentage, featured, 
   const data = useProgressStore();
 
   const rawImage = (pattern.thumbnail || pattern.imageUrl || '').trim();
-  const hasValidImage = Boolean(rawImage);
-
-  const defaultGradient = 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)';
-  const backgroundGradient = pattern.imagePlaceholder && pattern.imagePlaceholder.trim()
-    ? pattern.imagePlaceholder.trim()
-    : defaultGradient;
+  const backgroundGradient = resolveVisualGradient(pattern.imagePlaceholder, pattern.category);
   
   const handleActionClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -63,25 +59,26 @@ export function PatternCard({ pattern, completed, progressPercentage, featured, 
           featured ? "aspect-[4/3]" : (showActions ? "aspect-[3/4]" : "aspect-[3/3]")
         )}
       >
-        {/* Pattern gradient background */}
-        <div 
+        {/* Pattern artwork / thumbnail */}
+        <div
           className="absolute inset-0 opacity-40 group-hover:opacity-60 transition-opacity duration-500"
           style={{ background: backgroundGradient }}
         />
 
-        {hasValidImage && (
-          <OptimizedImage 
-            src={rawImage} 
-            alt={pattern.title} 
-            className="absolute inset-0 w-full h-full opacity-90 mix-blend-multiply dark:mix-blend-normal" 
-            loading="lazy" 
-            placeholderColor={pattern.imagePlaceholder}
-            generateSrcSet={true}
-          />
-        )}
-        
-        {/* Gradient overlay — from-paper uses CSS var, flips in dark mode automatically */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-paper/90 via-paper/50 to-transparent opacity-90 pointer-events-none" />
+        <OptimizedImage
+          src={rawImage}
+          alt={pattern.title}
+          slug={pattern.slug}
+          category={pattern.category}
+          className="absolute inset-0 w-full h-full opacity-95"
+          artworkClassName={showActions ? 'pb-24' : 'pb-14'}
+          loading="lazy"
+          placeholderColor={pattern.imagePlaceholder}
+          generateSrcSet={true}
+        />
+
+        {/* Gradient overlay — keeps bottom text crisp while leaving top artwork vivid */}
+        <div className="absolute inset-0 bg-gradient-to-t from-paper via-paper/75 via-40% to-transparent pointer-events-none" />
         {/* Corner blur using CSS var */}
         <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-paper blur-2xl rounded-full pointer-events-none" />
         

@@ -23,7 +23,10 @@ export function PatternDetail() {
   // re-renders once Firestore data arrives instead of staying "Pattern not found"
   const patterns = usePatternStore(state => state.patterns);
 
+  const loading = usePatternStore(state => state.isLoading);
   const pattern = slug ? patterns.find(p => p.slug === slug) : undefined;
+
+  if (!pattern && loading) return <p className="p-6" role="status">Finding folding pattern…</p>;
 
   if (!pattern) {
     return (
@@ -75,6 +78,8 @@ export function PatternDetail() {
         <OptimizedImage
           src={(pattern.thumbnail || pattern.imageUrl || '').trim()}
           alt={pattern.title}
+          slug={pattern.slug}
+          category={pattern.category}
           className="absolute inset-0 w-full h-full opacity-95"
           loading="eager"
           placeholderColor={pattern.imagePlaceholder}

@@ -3,7 +3,7 @@ import { useProgressStore, usePatternStore } from '../store/useAppStore';
 import { Target, Star, CalendarDays, Bird, Award, LibraryBig, Sparkles, CheckSquare } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { storage } from '../lib/storage';
-import { calculateStreak } from '../lib/streak';
+import { calculateStreak, readActivityDates } from '../lib/streak';
 
 export interface Achievement {
   id: string;
@@ -37,27 +37,35 @@ interface AchievementContextState {
 
 const AchievementContext = createContext<AchievementContextState | undefined>(undefined);
 
+function sanitizeAchievements(raw: unknown): AchievementState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { unlockedDates: {} };
+  const dates = (raw as { unlockedDates?: unknown }).unlockedDates;
+  if (!dates || typeof dates !== 'object' || Array.isArray(dates)) return { unlockedDates: {} };
+  const cleanDates = Object.fromEntries(
+    Object.entries(dates).filter((entry): entry is [string, number] =>
+      typeof entry[1] === 'number' && Number.isFinite(entry[1]),
+    ),
+  );
+  return { unlockedDates: cleanDates };
+}
+
 export function AchievementProvider({ children }: { children: ReactNode }) {
   const data = useProgressStore();
   const patterns = usePatternStore(state => state.patterns);
   
   const [activityDates, setActivityDates] = useState<string[]>(() => {
-    return storage.getItem<string[]>('oristep:activityDates', []);
+    return readActivityDates();
   });
 
-  const [achievements, setAchievements] = useState<AchievementState>(() => {
-    const saved = storage.getItem<AchievementState>('oristep:achievements', { unlockedDates: {} });
-    if (saved && typeof saved === 'object' && saved.unlockedDates) {
-      return saved;
-    }
-    return { unlockedDates: {} };
-  });
+  const [achievements, setAchievements] = useState<AchievementState>(() =>
+    sanitizeAchievements(storage.getItem<unknown>('oristep:achievements', null)),
+  );
 
   const [toast, setToast] = useState<Achievement | null>(null);
 
   useEffect(() => {
     const handleActivity = () => {
-       const saved = storage.getItem<string[]>('oristep:activityDates', []);
+       const saved = readActivityDates();
        setActivityDates(saved);
     };
     window.addEventListener('oristep-activity', handleActivity);
@@ -71,8 +79,10 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
   // Evaluate achievements
   useEffect(() => {
     const newlyUnlocked: Achievement[] = [];
-    
-    const completedPatternIds = Object.keys(data.progress).filter(id => data.progress[id].completed);
+    const progress = data.progress ?? {};
+    const favorites = Array.isArray(data.favorites) ? data.favorites : [];
+
+    const completedPatternIds = Object.keys(progress).filter(id => progress[id]?.completed);
     const completedPatterns = completedPatternIds.map(id => patterns.find(p => p.id === id)).filter(Boolean) as typeof patterns;
 
     const checkAndUnlock = (id: string, condition: boolean) => {
@@ -86,7 +96,7 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
 
     checkAndUnlock('first_fold', completedPatternIds.length >= 1);
     checkAndUnlock('animal_folder', completedPatterns.filter(p => p.category === 'Animals').length >= 3);
-    checkAndUnlock('getting_started', Object.keys(data.progress).length >= 3);
+    checkAndUnlock('getting_started', Object.keys(progress).length >= 3);
     checkAndUnlock('consistent_folder', activityDates.length >= 3);
     checkAndUnlock('crane_master', completedPatternIds.includes('paper-crane'));
     const beginnerPatternCount = patterns.filter(p => p.difficulty === 'Beginner').length;
@@ -94,8 +104,8 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
       'beginner_master',
       beginnerPatternCount > 0 && completedPatterns.filter(p => p.difficulty === 'Beginner').length >= beginnerPatternCount
     );
-    checkAndUnlock('collector', data.favorites.length >= 5);
-    const maxStepCount = Math.max(0, ...patterns.map(p => p.totalSteps));
+    checkAndUnlock('collector', favorites.length >= 5);
+    const maxStepCount = patterns.reduce((max, pattern) => Math.max(max, pattern.totalSteps), 0);
     checkAndUnlock('patient_hands', maxStepCount > 0 && completedPatterns.some(p => p.totalSteps === maxStepCount));
 
     if (newlyUnlocked.length > 0) {
@@ -124,13 +134,13 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
   const resetAchievements = () => {
     setAchievements({ unlockedDates: {} });
     setActivityDates([]);
-    storage.removeItem('oristep:activityDates');
+    void storage.removeItem('oristep:activityDates').catch(error => console.error('[Achievements] Could not delete activity history', error));
   };
 
   // Compute streak — same shared local-date calculation as the Home dashboard
   // (lib/streak.ts), so Projects and Home always show the same value. Activity
   // dates are stored as local date strings (see useAppStore.updateProgress).
-  const streak = calculateStreak(activityDates).currentStreak;
+  const streak = React.useMemo(() => calculateStreak(activityDates).currentStreak, [activityDates]);
 
   return (
     <AchievementContext.Provider value={{

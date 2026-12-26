@@ -5,7 +5,7 @@ import { useProgressStore, usePatternStore } from '../store/useAppStore';
 import { fetchPatternSteps } from '../services/patternService';
 
 import { cn } from '../lib/utils';
-import { OrigamiStep } from '../types';
+import { OrigamiStep, OrigamiPattern } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { preloadImage } from '../lib/imageHelpers';
 import { OptimizedImage } from '../components/OptimizedImage';
@@ -158,49 +158,37 @@ function IntervalSheet({
 // ─── Main component ───────────────────────────────────────────────────────────
 export function FoldMode() {
   const { slug } = useParams<{ slug: string }>();
+  const pattern = usePatternStore(state => state.getPatternBySlug(slug ?? ''));
+  const loading = usePatternStore(state => state.isLoading);
+  if (!pattern && loading) return <p className="p-6" role="status">Finding folding pattern…</p>;
+  return <FoldSession key={pattern?.id ?? slug} pattern={pattern} />;
+}
+
+function FoldSession({ pattern }: { pattern?: OrigamiPattern }) {
   const navigate = useNavigate();
   const data = useProgressStore();
   const { updateProgress, setAutoAdvanceInterval  } = data;
-  // Subscribe to the patterns array (not the getter fn) so a cold deep-link
-  // re-renders once patterns arrive instead of staying "Pattern Not Found"
-  const patterns = usePatternStore(state => state.patterns);
-
-  const pattern = slug ? patterns.find(p => p.slug === slug) : undefined;
   const progress = pattern ? data.progress[pattern.id] : null;
 
   // ── Core state ──────────────────────────────────────────────────────────────
-  const [viewIndex, setViewIndex] = useState(0);
+  const [viewIndex, setViewIndex] = useState(progress && !progress.completed ? progress.currentStepIndex : 0);
   const [direction, setDirection] = useState(0);
   const [showHint, setShowHint] = useState(false);
   const [showCompletion, setShowCompletion] = useState(false);
   const [steps, setSteps] = useState<OrigamiStep[]>(pattern?.steps || []);
-  const [isLoadingSteps, setIsLoadingSteps] = useState(pattern && !pattern.steps ? true : false);
+  const [isLoadingSteps, setIsLoadingSteps] = useState(Boolean(pattern && !pattern.steps?.length));
   const [stepLoadError, setStepLoadError] = useState(false);
+  const [stepAttempt, setStepAttempt] = useState(0);
+  const activeIndex = Math.max(0, Math.min(viewIndex, steps.length - 1));
   const [timeElapsed, setTimeElapsed] = useState(0);
 
-  // ── Preload next/prev steps ──────────────────────────────────────────────────
   useEffect(() => {
-    if (!steps || steps.length === 0) return;
-    
-    const urlsToPreload: string[] = [];
-    if (viewIndex < steps.length - 1) {
-      const nextStep = steps[viewIndex + 1];
-      const nextRaw = nextStep.imageUrl || pattern?.thumbnail || pattern?.imageUrl || '';
-      const nextImg = nextRaw.trim();
-      if (nextImg) urlsToPreload.push(nextImg);
+    for (const index of [activeIndex - 1, activeIndex + 1]) {
+      const neighbor = steps[index];
+      const url = neighbor && (neighbor.imageUrl || pattern?.thumbnail || pattern?.imageUrl);
+      if (url) void preloadImage(url).catch(error => console.warn('[Fold] Step image preload failed', error));
     }
-    if (viewIndex > 0) {
-      const prevStep = steps[viewIndex - 1];
-      const prevRaw = prevStep.imageUrl || pattern?.thumbnail || pattern?.imageUrl || '';
-      const prevImg = prevRaw.trim();
-      if (prevImg) urlsToPreload.push(prevImg);
-    }
-
-    urlsToPreload.forEach(url => {
-      preloadImage(url).catch(() => {});
-    });
-  }, [viewIndex, steps, pattern]);
-
+  }, [activeIndex, steps, pattern]);
 
   // ── Auto-advance timer state ────────────────────────────────────────────────
   const [showIntervalSheet, setShowIntervalSheet] = useState(false);
@@ -215,26 +203,6 @@ export function FoldMode() {
   useModalBackHandler(showCompletion, () => setShowCompletion(false));
 
   const autoAdvanceInterval = data.settings?.autoAdvanceInterval ?? 0;
-
-  // ── Restore progress on mount ───────────────────────────────────────────────
-  const isInitialized = useRef(false);
-  useEffect(() => {
-    if (!isInitialized.current && progress && !progress.completed) {
-      setViewIndex(Math.max(0, Math.min(progress.currentStepIndex, (pattern?.totalSteps || 1) - 1)));
-      isInitialized.current = true;
-    }
-  }, [progress, pattern?.totalSteps]);
-
-  // H3: Reset all local state when slug changes (same component, different pattern)
-  useEffect(() => {
-    isInitialized.current = false;
-    setViewIndex(0);
-    setShowCompletion(false);
-    setShowHint(false);
-    setTimeElapsed(0);
-    setStepLoadError(false);
-    setDirection(0);
-  }, [slug]);
 
   // ── Elapsed timer ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -263,8 +231,10 @@ export function FoldMode() {
       return () => { cancelled = true; };
     } else if (pattern?.steps) {
       setSteps(pattern.steps);
+      setIsLoadingSteps(false);
+      setStepLoadError(false);
     }
-  }, [pattern?.id]);
+  }, [pattern, stepAttempt]);
 
 
 
@@ -299,21 +269,13 @@ export function FoldMode() {
        <p className="text-ink-light text-sm mb-8 font-medium px-4">Could not load folding instructions. Check your connection and try again.</p>
        <div className="flex flex-col gap-3 w-full max-w-xs">
          <button
-           onClick={() => {
-             setStepLoadError(false);
-             setIsLoadingSteps(true);
-             fetchPatternSteps(pattern.id).then(fetchedSteps => {
-               setSteps(fetchedSteps); setIsLoadingSteps(false); setStepLoadError(false);
-             }).catch(() => {
-               setIsLoadingSteps(false); setStepLoadError(true);
-             });
-           }}
+           onClick={() => setStepAttempt(attempt => attempt + 1)}
            className="w-full py-3 bg-accent text-paper rounded-full font-bold uppercase tracking-widest text-xs shadow-md hover:bg-accent-dark active:scale-[0.98] transition-all"
          >
            Retry
          </button>
          <button
-           onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/')}
+           onClick={() => navigate('/browse')}
            className="w-full py-3 bg-ink text-paper-light rounded-full font-bold uppercase tracking-widest text-xs shadow-md hover:bg-ink-dark active:scale-[0.98] transition-all"
          >
            Go Back
@@ -323,12 +285,11 @@ export function FoldMode() {
   );
 
   // ── Derived values ──────────────────────────────────────────────────────────
-  const step = steps[viewIndex];
-  const total = pattern.totalSteps || steps.length;
-  if (!step) return null;
+  const step = steps[activeIndex];
+  const total = steps.length;
 
-  const isLastStep = viewIndex === total - 1;
-  const progressPercentage = ((viewIndex + 1) / total) * 100;
+  const isLastStep = activeIndex === total - 1;
+  const progressPercentage = ((activeIndex + 1) / total) * 100;
   const maxReached = progress ? progress.currentStepIndex : 0;
   const isCompleted = progress?.completed || false;
   const rawStepImg = step.imageUrl || pattern.thumbnail || pattern.imageUrl || '';
@@ -337,7 +298,7 @@ export function FoldMode() {
 
   let primaryText = 'Mark Step Done';
   if (isLastStep) primaryText = 'Finish Project';
-  else if (isCompleted || viewIndex < maxReached) primaryText = 'Next Step';
+  else if (isCompleted || activeIndex < maxReached) primaryText = 'Next Step';
 
   // ── Navigation handlers ─────────────────────────────────────────────────────
   const handlePrimary = () => {
@@ -348,25 +309,25 @@ export function FoldMode() {
       setTimerPaused(false);
     }
     if (isLastStep) {
-      updateProgress(pattern.id, viewIndex, total, true, timeElapsed);
+      updateProgress(pattern.id, activeIndex, total, true, timeElapsed);
       setShowCompletion(true);
-    } else if (isCompleted || viewIndex < maxReached) {
-      setDirection(1); setShowHint(false); setViewIndex(viewIndex + 1);
+    } else if (isCompleted || activeIndex < maxReached) {
+      setDirection(1); setShowHint(false); setViewIndex(activeIndex + 1);
     } else {
-      const nextIdx = viewIndex + 1;
+      const nextIdx = activeIndex + 1;
       updateProgress(pattern.id, nextIdx, total, false);
       setDirection(1); setShowHint(false); setViewIndex(nextIdx);
     }
   };
 
   const handlePrev = () => {
-    if (viewIndex > 0) {
+    if (activeIndex > 0) {
       if (autoAdvanceInterval > 0) {
         countdownRef.current = autoAdvanceInterval;
         setCountdown(autoAdvanceInterval);
         setTimerPaused(false);
       }
-      setDirection(-1); setShowHint(false); setViewIndex(viewIndex - 1);
+      setDirection(-1); setShowHint(false); setViewIndex(activeIndex - 1);
     }
   };
 
@@ -399,7 +360,7 @@ export function FoldMode() {
       {/* Header */}
       <div className="w-full flex justify-between items-center px-6 py-4 pt-12 relative z-20 shrink-0">
         <button
-          onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/')}
+          onClick={() => navigate('/browse')}
           aria-label="Close folding mode and return to previous page"
           className="w-12 h-12 flex items-center justify-center text-ink bg-paper rounded-full shadow-sm border border-crease-light active:scale-95 transition-all"
         >
@@ -409,7 +370,7 @@ export function FoldMode() {
         <div className="text-center flex-1">
           <div className="text-[10px] font-bold tracking-widest uppercase text-ink-light">{pattern.title}</div>
           <div className="font-heading text-lg text-ink">
-            Step {step.step_number || step.stepNumber || (viewIndex + 1)} <span className="text-ink-light font-sans text-sm">of {total}</span>
+            Step {step.step_number || step.stepNumber || (activeIndex + 1)} <span className="text-ink-light font-sans text-sm">of {total}</span>
           </div>
         </div>
 
@@ -457,7 +418,7 @@ export function FoldMode() {
       <div className="flex-1 w-full max-w-md mx-auto relative flex flex-col px-6 pb-6 overflow-y-auto scrollbar-hide">
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
-            key={viewIndex}
+            key={activeIndex}
             custom={direction}
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
@@ -466,7 +427,7 @@ export function FoldMode() {
             className="flex flex-col h-full w-full pt-4"
           >
             {/* DIAGRAM / STEP PREVIEW AREA */}
-            {(viewIndex === 0 || step.diagramPlaceholder || stepImg) && (
+            {(activeIndex === 0 || step.diagramPlaceholder || stepImg) && (
               <div className="w-full aspect-[4/3] rounded-[2rem] bg-paper shadow-sm border border-crease-light relative flex flex-col overflow-hidden shrink-0">
                 <div className="relative w-full h-full flex flex-col items-center justify-center overflow-hidden">
                    <TransformWrapper minScale={1} maxScale={4} centerOnInit>
@@ -484,7 +445,7 @@ export function FoldMode() {
   
                    <div className="relative z-10 my-auto text-center pointer-events-none">
                      <div className="w-20 h-20 mx-auto rounded-3xl bg-paper shadow-sm border border-crease flex items-center justify-center rotate-6 transition-transform">
-                        <span className="font-heading text-3xl font-bold text-ink opacity-30">{step.step_number || step.stepNumber || (viewIndex + 1)}</span>
+                        <span className="font-heading text-3xl font-bold text-ink opacity-30">{step.step_number || step.stepNumber || (activeIndex + 1)}</span>
                      </div>
                    </div>
                 </div>
@@ -495,7 +456,7 @@ export function FoldMode() {
             <div
               className={cn(
                 'text-center flex flex-col shrink-0 pb-12 transition-all duration-700 ease-in-out',
-                (viewIndex === 0 || step.diagramPlaceholder || stepImg) ? 'mt-6' : 'flex-grow justify-center mt-0'
+                (activeIndex === 0 || step.diagramPlaceholder || stepImg) ? 'mt-6' : 'flex-grow justify-center mt-0'
               )}
             >
               {/* CREASE TYPE BADGE */}
@@ -514,12 +475,12 @@ export function FoldMode() {
 
               <h2 className={cn(
                 'font-heading text-ink mb-4 transition-all duration-500',
-                viewIndex === 0 ? 'text-3xl' : 'text-4xl md:text-5xl lg:text-6xl px-4'
+                activeIndex === 0 ? 'text-3xl' : 'text-4xl md:text-5xl lg:text-6xl px-4'
               )}>{step.title}</h2>
 
               <p className={cn(
                 'leading-relaxed text-ink font-medium px-2 transition-all duration-500',
-                (viewIndex === 0 || step.diagramPlaceholder || stepImg) ? 'text-[15px]' : 'text-xl md:text-2xl mt-4 px-6 md:px-12'
+                (activeIndex === 0 || step.diagramPlaceholder || stepImg) ? 'text-[15px]' : 'text-xl md:text-2xl mt-4 px-6 md:px-12'
               )}>
                 {step.instruction}
               </p>
@@ -533,16 +494,16 @@ export function FoldMode() {
               )}
 
               {(step.hint || step.tip) && (
-                <div className={cn('flex flex-col items-center', viewIndex === 0 ? 'mt-6' : 'mt-10')}>
+                <div className={cn('flex flex-col items-center', activeIndex === 0 ? 'mt-6' : 'mt-10')}>
                   <button
                       onClick={() => setShowHint(!showHint)}
                      aria-label={showHint ? 'Hide hint' : 'Show hint'}
                      className={cn(
                        'uppercase font-bold tracking-widest flex items-center gap-1.5 focus:outline-none bg-paper rounded-full shadow-sm border border-crease-light active:scale-95 transition-all',
-                       (viewIndex === 0 || step.diagramPlaceholder || stepImg) ? 'text-[11px] text-accent px-4 py-2' : 'text-sm text-accent-dark px-6 py-3'
+                       (activeIndex === 0 || step.diagramPlaceholder || stepImg) ? 'text-[11px] text-accent px-4 py-2' : 'text-sm text-accent-dark px-6 py-3'
                      )}
                   >
-                     <HelpCircle className={cn('w-4 h-4', viewIndex > 0 && 'w-5 h-5')} />
+                     <HelpCircle className={cn('w-4 h-4', activeIndex > 0 && 'w-5 h-5')} />
                      {showHint ? 'Hide Hint' : 'Need Help?'}
                   </button>
                   <AnimatePresence>
@@ -555,7 +516,7 @@ export function FoldMode() {
                         >
                            <div className={cn(
                              'bg-accent-soft text-accent-dark rounded-[1.5rem] font-medium border border-accent/10 shadow-inner',
-                             (viewIndex === 0 || step.diagramPlaceholder || stepImg) ? 'p-5 text-sm' : 'p-8 text-lg mx-4 mt-2'
+                             (activeIndex === 0 || step.diagramPlaceholder || stepImg) ? 'p-5 text-sm' : 'p-8 text-lg mx-4 mt-2'
                            )}>
                               {step.tip || step.hint}
                            </div>
@@ -576,7 +537,7 @@ export function FoldMode() {
         {/* Prev */}
         <button
           onClick={handlePrev}
-          disabled={viewIndex === 0}
+          disabled={activeIndex === 0}
           aria-label="Previous step"
           className="w-14 h-14 rounded-full flex items-center justify-center text-ink bg-paper shadow-sm border border-crease-light disabled:opacity-30 transition-all active:scale-95 shrink-0"
         >

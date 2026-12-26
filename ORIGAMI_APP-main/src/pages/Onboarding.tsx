@@ -3,9 +3,11 @@ import { usePatternStore } from '../store/useAppStore';
 import { PatternDifficulty, PatternCategory } from '../types';
 import { cn } from '../lib/utils';
 import { ChevronRight, ArrowRight, CheckCircle2, Origami } from 'lucide-react';
+import { OrigamiArtwork } from '../components/OrigamiArtwork';
+import { OptimizedImage } from '../components/OptimizedImage';
 
 interface OnboardingProps {
-  onComplete: (data: any, navigateTo?: string) => void;
+  onComplete: (data: { completed: boolean; level: string; interests: string[] }, navigateTo?: string) => void;
 }
 
 export function Onboarding({ onComplete }: OnboardingProps) {
@@ -137,10 +139,18 @@ export function Onboarding({ onComplete }: OnboardingProps) {
                            key={cat.id}
                            onClick={() => setInterests(isSelected ? interests.filter(i => i !== cat.id) : [...interests, cat.id])}
                            className={cn(
-                             "aspect-[4/3] sm:aspect-square rounded-[2rem] border p-5 flex flex-col justify-end text-left transition-all",
+                             "aspect-[4/3] sm:aspect-square rounded-[2rem] border p-5 flex flex-col justify-between text-left transition-all relative overflow-hidden",
                              isSelected ? "bg-ink text-paper-light border-ink shadow-md" : "bg-paper border-crease shadow-sm text-ink hover:border-ink/20"
                            )}
                          >
+                           <OrigamiArtwork
+                             category={cat.id}
+                             compact
+                             className={cn(
+                               "w-14 h-14 rounded-2xl border shadow-sm transition-transform",
+                               isSelected ? "border-paper-light/20" : "border-crease-light"
+                             )}
+                           />
                            <h3 className="font-heading font-semibold text-lg">{cat.title}</h3>
                          </button>
                        )
@@ -171,9 +181,18 @@ export function Onboarding({ onComplete }: OnboardingProps) {
                       </div>
                       
                       <div className="bg-paper rounded-[2.5rem] border border-crease shadow-sm overflow-hidden text-left mb-8 mx-auto w-full max-w-sm">
-                         <div className="aspect-[4/3] bg-paper-light relative">
-                            <div className="absolute inset-0 opacity-40" style={{ background: safeRecommended.imagePlaceholder }} />
-                            <div className="absolute bottom-3 left-3 bg-paper/90 backdrop-blur pb-1 px-3 py-1.5 rounded-full text-[10px] uppercase font-bold tracking-widest text-ink shadow-sm border border-paper/50">
+                         <div className="aspect-[4/3] bg-paper-light relative overflow-hidden">
+                            <OptimizedImage
+                              src={(safeRecommended.thumbnail || safeRecommended.imageUrl || '').trim()}
+                              alt={safeRecommended.title}
+                              slug={safeRecommended.slug}
+                              category={safeRecommended.category}
+                              placeholderColor={safeRecommended.imagePlaceholder}
+                              loading="eager"
+                              generateSrcSet={true}
+                              className="absolute inset-0 w-full h-full"
+                            />
+                            <div className="absolute bottom-3 left-3 z-10 bg-paper/90 backdrop-blur pb-1 px-3 py-1.5 rounded-full text-[10px] uppercase font-bold tracking-widest text-ink shadow-sm border border-paper/50">
                                {safeRecommended.difficulty}
                             </div>
                          </div>

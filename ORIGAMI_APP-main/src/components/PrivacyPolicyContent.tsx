@@ -1,6 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import DOMPurify from 'dompurify';
-import { fetchPrivacyPolicy } from '../services/patternService';
+import { withTimeout } from '../lib/withTimeout';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO, copyEmailToClipboard } from '../lib/contactHelpers';
+
+function ContactSection() {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  const handleCopy = async () => {
+    const ok = await copyEmailToClipboard(SUPPORT_EMAIL);
+    if (ok) {
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <h3 className="font-heading text-xl text-ink font-bold pt-4 border-t border-crease-light">10. Contact Information</h3>
+      <p>If you have any questions, concerns, or requests regarding this Privacy Policy or the App's data practices, please contact us at:</p>
+      <div className="bg-paper-light border border-crease-light rounded-xl p-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+        <a href={SUPPORT_MAILTO} className="text-accent font-bold hover:underline flex items-center break-all">
+          <span className="mr-2" aria-hidden="true">📧</span> {SUPPORT_EMAIL}
+        </a>
+        <button
+          type="button"
+          onClick={() => { void handleCopy(); }}
+          className="px-3 py-1.5 rounded-full bg-paper border border-crease text-[11px] font-bold uppercase tracking-wider text-ink hover:border-ink/30 transition-colors"
+        >
+          {copied ? 'Copied!' : 'Copy Email'}
+        </button>
+      </div>
+      <p className="text-sm mt-2">We aim to respond to all privacy-related inquiries in a timely manner.</p>
+    </div>
+  );
+}
 
 function StaticPolicy() {
   return (
@@ -35,7 +74,7 @@ function StaticPolicy() {
 
       <div className="space-y-4">
         <h3 className="font-heading text-xl text-ink font-bold pt-4 border-t border-crease-light">2. Your Data Stays On Your Device (Local Storage)</h3>
-        <p>All of your activity and personalization inside Oristep is saved <strong className="text-ink">locally on your device only</strong>, using your browser/app's <code className="bg-paper border border-crease px-1.5 py-0.5 rounded text-xs text-accent">localStorage</code> (or equivalent on-device storage). This includes:</p>
+        <p>All of your activity and personalization inside Oristep is saved <strong className="text-ink">locally on your device only</strong>, using your browser/app's <code className="bg-paper border border-crease px-1.5 py-0.5 rounded text-xs text-accent">localStorage</code> and <code className="bg-paper border border-crease px-1.5 py-0.5 rounded text-xs text-accent">IndexedDB</code> (on-device storage). This includes:</p>
         
         <div className="overflow-hidden rounded-xl border border-crease-light">
           <table className="w-full text-left text-sm">
@@ -142,18 +181,9 @@ function StaticPolicy() {
         <p>We encourage you to review this Policy periodically. Continued use of the App after changes take effect constitutes acceptance of the revised Policy.</p>
       </div>
 
-      <div className="space-y-4">
-        <h3 className="font-heading text-xl text-ink font-bold pt-4 border-t border-crease-light">10. Contact Information</h3>
-        <p>If you have any questions, concerns, or requests regarding this Privacy Policy or the App's data practices, please contact us at:</p>
-        <div className="bg-paper-light border border-crease-light rounded-xl p-4 flex items-center justify-center">
-          <a href="mailto:ouhsineabdelali@gmail.com" className="text-accent font-bold hover:underline flex items-center">
-            <span className="mr-2">📧</span> ouhsineabdelali@gmail.com
-          </a>
-        </div>
-        <p className="text-sm mt-2">We aim to respond to all privacy-related inquiries in a timely manner.</p>
-      </div>
+      <ContactSection />
 
-      <div className="pt-8 text-[11px] text-ink-light/60 text-center italic border-t border-crease-light mt-8 pb-32">
+      <div className="pt-8 text-[11px] text-ink-light/60 text-center italic border-t border-crease-light mt-8 pb-4">
         This Privacy Policy was written to comply with the Google Play Developer Program Policies, the EU General Data Protection Regulation (GDPR), and the California Consumer Privacy Act (CCPA/CPRA) as in effect in 2026. It is provided for general informational purposes and does not constitute legal advice specific to your jurisdiction or business circumstances.
       </div>
     </div>
@@ -162,37 +192,38 @@ function StaticPolicy() {
 
 export function PrivacyPolicyContent() {
   const [dynamicPolicy, setDynamicPolicy] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let mounted = true;
-    fetchPrivacyPolicy().then(policy => {
-      if (mounted) {
-        setDynamicPolicy(policy);
-        setLoading(false);
+    async function updatePolicy() {
+      try {
+        const { fetchPrivacyPolicy } = await withTimeout(import('../services/patternService'), 'Privacy policy module load');
+        const policy = await fetchPrivacyPolicy();
+        if (mounted) setDynamicPolicy(policy);
+      } catch (error) {
+        console.error('[Privacy Policy] Could not load the remote policy', error);
       }
-    }).catch((err) => {
-      console.error("[Privacy Policy] Failed to fetch remote policy:", err);
-      if (mounted) setLoading(false);
-    });
+    }
+    void updatePolicy();
     return () => { mounted = false; };
   }, []);
 
-  if (loading) {
-    return (
-      <div className="p-12 flex flex-col items-center justify-center space-y-4">
-        <div className="w-8 h-8 rounded-full border-2 border-accent border-t-transparent animate-spin"></div>
-        <p className="text-ink-light text-sm animate-pulse">Loading policy...</p>
-      </div>
-    );
-  }
+  const sanitizedDynamicPolicy = useMemo(() => {
+    if (!dynamicPolicy || !dynamicPolicy.trim()) return null;
+    try {
+      const clean = DOMPurify.sanitize(dynamicPolicy);
+      return clean.trim() ? clean : null;
+    } catch (error) {
+      console.error('[Privacy Policy] Could not sanitize remote policy', error);
+      return null;
+    }
+  }, [dynamicPolicy]);
 
-  if (dynamicPolicy) {
-    // Render the dynamic HTML fetched from Firestore. Assuming the content is HTML.
+  if (sanitizedDynamicPolicy) {
     return (
       <div 
-        className="space-y-6 prose prose-sm max-w-none text-ink pb-32" 
-        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(dynamicPolicy) }} 
+        className="space-y-6 prose prose-sm max-w-none text-ink pb-4" 
+        dangerouslySetInnerHTML={{ __html: sanitizedDynamicPolicy }} 
       />
     );
   }

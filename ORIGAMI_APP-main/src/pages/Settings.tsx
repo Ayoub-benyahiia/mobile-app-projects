@@ -1,8 +1,10 @@
+import { storage } from '../lib/storage';
 import React, { useState, useEffect } from 'react';
 import { 
   Moon, Sun, Shield, Info, Mail, RotateCcw,
-  Trash2, FileText, CheckCircle2, ChevronRight, X, Timer, Bell, Clock
+  Trash2, FileText, CheckCircle2, ChevronRight, X, Timer, Bell, Clock, Copy, Check
 } from 'lucide-react';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO, copyEmailToClipboard } from '../lib/contactHelpers';
 import { notificationService } from '../services/notificationService';
 import {  useProgressStore  } from '../store/useAppStore';
 import { useAchievements } from '../context/AchievementContext';
@@ -33,27 +35,41 @@ export function Settings() {
   const [onboardingData, setOnboardingData] = useState<{level: string, interests: string[]} | null>(null);
   const [showAbout, setShowAbout] = useState(false);
   const [showContact, setShowContact] = useState(false);
+  const [emailCopyStatus, setEmailCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   // A1: Handle Android hardware back button for active modals
   useModalBackHandler(showAbout, () => setShowAbout(false));
   useModalBackHandler(showContact, () => setShowContact(false));
 
+  const [resetError, setResetError] = useState('');
+  const [resetting, setResetting] = useState(false);
+
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('oristep:onboarding');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.completed) {
-          setOnboardingData({ level: parsed.level || 'Not set', interests: parsed.interests || [] });
-        }
-      }
-    } catch {}
+    const saved = storage.getItem<{ completed?: boolean; level?: string; interests?: string[] } | null>('oristep:onboarding', null);
+    if (saved?.completed === true) {
+      setOnboardingData({
+        level: typeof saved.level === 'string' ? saved.level : 'Not set',
+        interests: Array.isArray(saved.interests) ? saved.interests.filter(value => typeof value === 'string') : [],
+      });
+    }
   }, []);
+
+  const resetAndReload = async (reset: () => Promise<void>) => {
+    setResetting(true);
+    setResetError('');
+    try {
+      await reset();
+      window.location.reload();
+    } catch (error) {
+      console.error('[Settings] Could not reset saved data', error);
+      setResetError('Some saved data could not be removed. Please try again.');
+      setResetting(false);
+    }
+  };
 
   const handleResetOnboarding = () => {
     if (window.confirm('Are you sure you want to reset your onboarding preferences? You will be guided through setup again next time.')) {
-      try { localStorage.removeItem('oristep:onboarding'); } catch {}
-      window.location.href = '/';
+      void resetAndReload(() => storage.removeItem('oristep:onboarding'));
     }
   };
 
@@ -68,6 +84,7 @@ export function Settings() {
       <header className="space-y-4">
         <h1 className="text-3xl font-heading text-ink">Settings</h1>
       </header>
+      {resetError && <p role="alert">{resetError}</p>}
 
       <Section title="Appearance & Experience">
         <div className="p-5 flex items-center justify-between">
@@ -154,7 +171,7 @@ export function Settings() {
           </>
         )}
         <button 
-          onClick={handleResetOnboarding}
+          disabled={resetting} onClick={handleResetOnboarding}
           className="w-full p-5 flex items-center justify-between hover:bg-paper-light transition-colors text-left"
         >
           <div className="flex items-center space-x-4">
@@ -211,7 +228,7 @@ export function Settings() {
           </div>
           <Trash2 className="w-4 h-4 text-ink-light/70" />
         </button>
-        <button onClick={() => confirmReset('delete ALL your data', () => { resetAllData(); })} className="w-full p-5 flex items-center justify-between hover:bg-red-500/10 transition-colors text-left">
+        <button disabled={resetting} onClick={() => confirmReset('delete ALL your data', () => { void resetAndReload(resetAllData); })} className="w-full p-5 flex items-center justify-between hover:bg-red-500/10 transition-colors text-left">
           <div>
             <p className="font-bold text-sm text-red-600">Reset All Local Data</p>
             <p className="text-[10px] uppercase tracking-widest text-red-500/70 font-bold mt-1">Completely clear everything Oristep</p>
@@ -228,7 +245,7 @@ export function Settings() {
             </div>
             <div>
               <p className="font-bold text-sm text-ink">Oristep</p>
-              <p className="text-[10px] uppercase tracking-widest text-ink-light font-bold mt-1">Version 1.0.0</p>
+              <p className="text-[10px] uppercase tracking-widest text-ink-light font-bold mt-1">Version 1.0.1</p>
             </div>
           </div>
         </div>
@@ -267,20 +284,26 @@ export function Settings() {
       <AnimatePresence>
         {showAbout && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setShowAbout(false)}
             className="fixed inset-0 z-[200] bg-ink/70 backdrop-blur-sm flex items-center justify-center px-6"
           >
-            <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }}
-              className="w-full max-w-sm bg-paper rounded-[2.5rem] p-8 text-center shadow-2xl border border-crease text-ink"
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="about-modal-title"
+              onClick={(e) => e.stopPropagation()}
+              initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }}
+              className="w-full max-w-sm max-h-[90vh] overflow-y-auto bg-paper rounded-[2.5rem] p-8 text-center shadow-2xl border border-crease text-ink"
             >
               <div className="w-20 h-20 mx-auto mb-6 rounded-[1.5rem] bg-paper-light text-ink flex items-center justify-center shadow-inner border border-crease-light">
                  <CheckCircle2 className="w-10 h-10" />
               </div>
-              <h2 className="text-3xl font-heading mb-3">Oristep</h2>
+              <h2 id="about-modal-title" className="text-3xl font-heading mb-3">Oristep</h2>
               <p className="text-ink-light font-medium text-[15px] leading-relaxed mb-6 px-2">
                 A mobile-first origami companion powered by Firebase Firestore content with full offline support and local storage.
               </p>
-              <p className="text-[10px] uppercase font-bold tracking-widest text-ink/50 mb-8 px-2">Version 1.0.0</p>
-              <button onClick={() => setShowAbout(false)}
+              <p className="text-[10px] uppercase font-bold tracking-widest text-ink/50 mb-8 px-2">Version 1.0.1</p>
+              <button type="button" onClick={() => setShowAbout(false)}
                 className="w-full py-4 rounded-full bg-ink text-paper-light font-bold tracking-widest uppercase text-xs shadow-md hover:bg-ink-dark active:scale-[0.98] transition-all"
               >Close</button>
             </motion.div>
@@ -292,28 +315,54 @@ export function Settings() {
       <AnimatePresence>
         {showContact && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => { setShowContact(false); setEmailCopyStatus('idle'); }}
             className="fixed inset-0 z-[200] bg-ink/70 backdrop-blur-sm flex items-center justify-center px-6"
           >
-            <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }}
-              className="w-full max-w-sm bg-paper rounded-[2.5rem] p-8 text-center shadow-2xl border border-crease text-ink relative overflow-hidden"
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="contact-modal-title"
+              onClick={(e) => e.stopPropagation()}
+              initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }}
+              className="w-full max-w-sm max-h-[90vh] overflow-y-auto bg-paper rounded-[2.5rem] p-8 text-center shadow-2xl border border-crease text-ink relative"
             >
               <div className="absolute top-0 left-0 w-full h-32 bg-accent/10 -z-10" />
               <div className="w-20 h-20 mx-auto mb-6 rounded-[1.5rem] bg-paper text-accent flex items-center justify-center shadow-md border border-crease">
                  <Mail className="w-10 h-10" />
               </div>
-              <h2 className="text-2xl font-heading mb-3">Get in Touch</h2>
+              <h2 id="contact-modal-title" className="text-2xl font-heading mb-3">Get in Touch</h2>
               <p className="text-ink-light font-medium text-[14px] leading-relaxed mb-6 px-2">
                 Have questions, feedback, or need help? We'd love to hear from you.
               </p>
               
-              <div className="bg-paper-light border border-crease-light rounded-2xl p-4 mb-8">
-                <p className="text-[10px] uppercase font-bold tracking-widest text-ink-light mb-2">Email Address</p>
-                <a href="mailto:ouhsineabdelali@gmail.com" className="text-[15px] font-bold text-accent break-all hover:underline">
-                  ouhsineabdelali@gmail.com
+              <div className="bg-paper-light border border-crease-light rounded-2xl p-4 mb-6 space-y-3">
+                <p className="text-[10px] uppercase font-bold tracking-widest text-ink-light">Email Address</p>
+                <a href={SUPPORT_MAILTO} className="block text-[15px] font-bold text-accent break-all hover:underline">
+                  {SUPPORT_EMAIL}
                 </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copyEmailToClipboard(SUPPORT_EMAIL).then(ok => {
+                      setEmailCopyStatus(ok ? 'copied' : 'failed');
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-paper border border-crease text-[11px] font-bold uppercase tracking-wider text-ink hover:border-ink/30 active:scale-[0.98] transition-all"
+                >
+                  {emailCopyStatus === 'copied' ? (
+                    <><Check className="w-3.5 h-3.5 text-accent" /> Copied!</>
+                  ) : (
+                    <><Copy className="w-3.5 h-3.5" /> Copy Email</>
+                  )}
+                </button>
+                {emailCopyStatus === 'failed' && (
+                  <p role="status" className="text-[11px] text-ink-light">
+                    Clipboard unavailable — tap the email address above to open your mail app.
+                  </p>
+                )}
               </div>
 
-              <button onClick={() => setShowContact(false)}
+              <button type="button" onClick={() => { setShowContact(false); setEmailCopyStatus('idle'); }}
                 className="w-full py-4 rounded-full bg-ink text-paper-light font-bold tracking-widest uppercase text-xs shadow-md hover:bg-ink-dark active:scale-[0.98] transition-all"
               >Close</button>
             </motion.div>

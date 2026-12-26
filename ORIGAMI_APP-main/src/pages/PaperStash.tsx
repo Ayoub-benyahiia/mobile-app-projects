@@ -98,10 +98,18 @@ export function PaperStash() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleaned = {
+      color: form.color.trim(),
+      size: form.size.trim(),
+      type: form.type.trim(),
+      quantity: Math.max(0, Number.isFinite(form.quantity) ? form.quantity : 0),
+      notes: form.notes.trim(),
+    };
+    if (!cleaned.color || !cleaned.size || !cleaned.type) return;
     if (editingPaper) {
-      updatePaper(editingPaper.id, form);
+      updatePaper(editingPaper.id, cleaned);
     } else {
-      addPaper(form);
+      addPaper(cleaned);
     }
     handleCloseForm();
   };
@@ -126,12 +134,14 @@ export function PaperStash() {
         <div className="flex items-center justify-between">
           <button
             onClick={() => navigate(-1)}
+            aria-label="Go back"
             className="w-10 h-10 rounded-full bg-paper flex items-center justify-center text-ink shadow-sm border border-crease-light active:scale-95 transition-all"
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
           <button
             onClick={() => handleOpenAdd()}
+            aria-label="Add paper"
             className="w-10 h-10 rounded-full bg-ink text-paper-light flex items-center justify-center shadow-md active:scale-95 transition-all"
           >
             <Plus className="w-5 h-5" />
@@ -158,6 +168,7 @@ export function PaperStash() {
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
                 className="absolute right-4 top-1/2 -translate-y-1/2"
               >
                 <X className="w-4 h-4 text-ink-light hover:text-ink" />
@@ -301,6 +312,7 @@ export function PaperStash() {
                   </button>
                   <button
                     onClick={() => confirmDelete(paper.id)}
+                    aria-label={`Delete ${paper.color} paper`}
                     className="w-10 h-10 shrink-0 rounded-xl text-red-500 bg-red-50 border border-red-100 hover:bg-red-100 transition-all flex justify-center items-center"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -322,10 +334,11 @@ export function PaperStash() {
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             className="fixed inset-0 z-[200] bg-paper-light flex flex-col md:rounded-[2.5rem] md:overflow-hidden overflow-y-auto"
           >
-            <div className="sticky top-0 w-full px-6 py-5 flex items-center justify-between bg-paper-light/90 backdrop-blur-md z-10 border-b border-crease-light">
+            <div className="sticky top-0 w-full px-6 py-5 pt-[max(1.25rem,env(safe-area-inset-top))] flex items-center justify-between bg-paper-light/90 backdrop-blur-md z-10 border-b border-crease-light">
               <h2 className="font-heading text-xl text-ink">{editingPaper ? 'Edit Paper' : 'Add Paper'}</h2>
               <button
                 onClick={handleCloseForm}
+                aria-label="Close paper form"
                 className="w-10 h-10 rounded-full bg-paper flex items-center justify-center text-ink shadow-sm border border-crease-light active:scale-95 transition-all"
               >
                 <X className="w-5 h-5" />

@@ -4,7 +4,7 @@ import * as idbKeyval from 'idb-keyval';
 
 // Mock idb-keyval — set/del must resolve like the real API (storage.ts chains .catch on them)
 vi.mock('idb-keyval', () => ({
-  get: vi.fn(),
+  getMany: vi.fn().mockResolvedValue([]),
   set: vi.fn().mockResolvedValue(undefined),
   del: vi.fn().mockResolvedValue(undefined),
   keys: vi.fn().mockResolvedValue([]),

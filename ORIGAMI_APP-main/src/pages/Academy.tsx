@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useProgressStore } from '../store/useAppStore';
 import { getLessons } from '../services/lessonService';
 import { getQuizzes } from '../services/quizService';
+import { academyLessons, academyQuizzes } from '../data/academyData';
 import { GraduationCap, CheckCircle, BookOpen, Clock, Award, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -48,22 +49,26 @@ export function Academy() {
   }
 
   useEffect(() => {
+    let active = true;
     async function fetchAcademyData() {
-      setLoading(true);
       try {
-        const [lessonsData, quizzesData] = await Promise.all([
-          getLessons(),
-          getQuizzes()
-        ]);
-        setLessons(lessonsData);
-        setQuizzes(quizzesData);
+        const [lessonsData, quizzesData] = await Promise.all([getLessons(), getQuizzes()]);
+        if (active) {
+          setLessons(lessonsData);
+          setQuizzes(quizzesData);
+        }
       } catch (error) {
-        if (import.meta.env.DEV) console.error('Failed to fetch academy data:', error);
+        console.error('[Academy] Could not load content', error);
+        if (active) {
+          setLessons(academyLessons);
+          setQuizzes(academyQuizzes);
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
-    fetchAcademyData();
+    void fetchAcademyData();
+    return () => { active = false; };
   }, []);
 
   return (

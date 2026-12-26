@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { UserProgress } from '../types';
 import { getLocalDayNumber, cn } from '../lib/utils';
 import { useMemo, useState, useEffect } from 'react';
-import { calculateStreak } from '../lib/streak';
+import { calculateStreak, readActivityDates } from '../lib/streak';
 import { storage } from '../lib/storage';
 import { StreakSection } from '../components/home/StreakSection';
 import { DailyFold } from '../components/home/DailyFold';
@@ -18,7 +18,7 @@ export function Home() {
   const data = useProgressStore();
   const toggleFavorite = useProgressStore(state => state.toggleFavorite);
   const patterns = usePatternStore(state => state.patterns);
-  const isLoading = usePatternStore(state => state.isLoading);
+  const isLoading = usePatternStore(state => state.isLoading && state.patterns.length === 0);
   
   const inProgressList = (Object.values(data.progress ?? {}) as UserProgress[])
     .filter(p => !p.completed)
@@ -40,20 +40,14 @@ export function Home() {
 
   const [dailyFoldPattern, altDailyFoldPattern] = useMemo(() => {
     let candidates = patterns;
-    try {
-      const saved = localStorage.getItem('oristep:onboarding');
-      if (saved) {
-        const onboarding = JSON.parse(saved);
-        if (onboarding.completed) {
-          const filtered = patterns.filter(p => {
-            const matchesLevel = p.difficulty === onboarding.level;
-            const matchesInterest = Array.isArray(onboarding.interests) && onboarding.interests.includes(p.category);
-            return matchesLevel || matchesInterest;
-          });
-          if (filtered.length > 0) candidates = filtered;
-        }
-      }
-    } catch {}
+    const onboarding = storage.getItem<{ completed?: boolean; level?: string; interests?: string[] } | null>('oristep:onboarding', null);
+    if (onboarding?.completed === true) {
+      const filtered = patterns.filter(p =>
+        p.difficulty === onboarding.level ||
+        (Array.isArray(onboarding.interests) && onboarding.interests.includes(p.category)),
+      );
+      if (filtered.length > 0) candidates = filtered;
+    }
     if (candidates.length === 0) candidates = patterns;
     if (candidates.length === 0) return [null, null];
     const dayNumber = getLocalDayNumber();
@@ -65,18 +59,18 @@ export function Home() {
 
   useEffect(() => {
     if (targetDailyFold?.thumbnail || targetDailyFold?.imageUrl) {
-      preloadImage(targetDailyFold.thumbnail || targetDailyFold.imageUrl || '').catch(() => {});
+      preloadImage(targetDailyFold.thumbnail || targetDailyFold.imageUrl || '').catch(error => console.warn('[Home] Daily fold image preload failed', error));
     }
   }, [targetDailyFold]);
 
   const [streakStats, setStreakStats] = useState(() => {
-    const dates = storage.getItem<string[]>('oristep:activityDates', []);
+    const dates = readActivityDates();
     return calculateStreak(dates);
   });
 
   useEffect(() => {
     const handleActivity = () => {
-      const dates = storage.getItem<string[]>('oristep:activityDates', []);
+      const dates = readActivityDates();
       setStreakStats(calculateStreak(dates));
     };
     window.addEventListener('oristep-activity', handleActivity);

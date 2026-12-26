@@ -1,273 +1,154 @@
-import { collection, getDocs, getDoc, doc, query, where, orderBy } from "firebase/firestore";
+import { collection, getDocs, getDoc, doc, query, where } from 'firebase/firestore';
 import { db, authPromise } from '../lib/firebase';
-import { OrigamiPattern, OrigamiStep } from '../types';
+import type { OrigamiPattern, OrigamiStep } from '../types';
 import { storage } from '../lib/storage';
-import { PATTERNS as LOCAL_FALLBACK } from '../data';
+import { withTimeout } from '../lib/withTimeout';
+import { PATTERNS } from '../data';
 
-const isDev = import.meta.env.DEV;
+const CATALOG_KEY = 'oristep_cache_patterns';
 
-const withTimeout = <T>(promise: Promise<T>, ms: number = 10000): Promise<T> => {
-  let timeoutId: ReturnType<typeof setTimeout>;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(() => {
-      reject(new Error(`Firestore operation timed out after ${ms}ms`));
-    }, ms);
+const text = (...values: unknown[]) =>
+  values.find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim();
+
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function positiveNumber(value: unknown, fallback: number): number {
+  const number = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(number) && number > 0 ? number : fallback;
+}
+
+function mapSteps(values: unknown): OrigamiStep[] {
+  if (!Array.isArray(values)) return [];
+  const steps = values.filter(value => Object.keys(record(value)).length > 0).map((value: unknown, index) => {
+    const step = record(value);
+    const stepNumber = positiveNumber(step.step_number ?? step.stepNumber ?? step.number, index + 1);
+    const rawCrease = step.crease_type ?? step.creaseType ?? step.crease;
+    const crease = rawCrease === 'Mountain' || rawCrease === 'Valley' ? rawCrease : 'None';
+    return {
+      stepNumber,
+      step_number: stepNumber,
+      title: text(step.title) ?? `Step ${index + 1}`,
+      instruction: text(step.instruction, step.text, step.description) ?? '',
+      creaseType: crease,
+      crease_type: crease,
+      imageUrl: text(step.imageUrl, step.image_url, step.image, step.url),
+      hint: text(step.hint),
+      tip: text(step.tip, step.hint),
+      warning: text(step.warning),
+      diagramPlaceholder: text(step.diagramPlaceholder, step.diagram_placeholder),
+    } satisfies OrigamiStep;
   });
+  return steps.sort((a, b) => a.stepNumber - b.stepNumber);
+}
 
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    clearTimeout(timeoutId);
-  });
-};
+function mapPattern(data: Record<string, unknown>, id: string): OrigamiPattern {
+  const steps = mapSteps(data.steps);
+  const estimatedTime = positiveNumber(data.estimated_time_minutes ?? data.estimatedTimeMinutes ?? data.estimatedTime ?? data.time, 10);
+  const paperSize = text(data.paper_size, data.paperSize, data.size) ?? '15cm x 15cm';
+  const paperType = text(data.paper_type_recommendation, data.paperTypeRecommendation, data.paperType, data.paper_type) ?? 'Standard Origami Paper';
+  const image = text(data.thumbnail, data.imageUrl, data.image_url, data.image);
+  return {
+    id,
+    slug: text(data.slug) ?? id,
+    title: text(data.title) ?? 'Untitled pattern',
+    category: (text(data.category) ?? 'Traditional') as OrigamiPattern['category'],
+    difficulty: (text(data.difficulty) ?? 'Intermediate') as OrigamiPattern['difficulty'],
+    estimatedTimeMinutes: estimatedTime,
+    estimated_time_minutes: estimatedTime,
+    totalSteps: positiveNumber(data.total_steps ?? data.totalSteps ?? data.stepsCount, steps.length || 1),
+    paperSize,
+    paper_size: paperSize,
+    paperTypeRecommendation: paperType,
+    paper_type_recommendation: paperType,
+    description: text(data.description) ?? '',
+    tags: Array.isArray(data.tags) ? data.tags.filter((tag): tag is string => typeof tag === 'string') : [],
+    isPublished: Boolean(data.isPublished ?? data.is_published ?? true),
+    isFeatured: Boolean(data.isFeatured ?? data.is_featured ?? false),
+    imagePlaceholder: text(data.imagePlaceholder, data.image_placeholder, data.placeholder, data.gradient)
+      ?? 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)',
+    imageUrl: image,
+    thumbnail: image,
+    steps: steps.length ? steps : undefined,
+  };
+}
 
-export async function fetchPatterns(): Promise<OrigamiPattern[]> {
-  const CACHE_KEY = 'oristep_cache_patterns';
-  if (isDev) console.log("[Firestore] Starting fetchPatterns()");
-  
-  if (!db) {
-    if (isDev) console.error("[Firestore] Database not initialized");
-    // Firebase unavailable — show the built-in patterns instead of an empty page
-    return LOCAL_FALLBACK;
-  }
-
-  try {
-    await authPromise;
-    if (isDev) console.log("[Firestore] Querying patterns collection");
-    const patternsRef = collection(db, 'patterns');
-    const q = query(patternsRef);
-    const querySnapshot = await withTimeout(getDocs(q), 10000);
-
-    if (isDev) console.log(`[Firestore] Query completed, found ${querySnapshot.docs.length} documents`);
-
-    if (querySnapshot.empty) {
-      if (isDev) console.warn("[Firestore] No patterns found in database");
-      const cached = storage.getItem<OrigamiPattern[] | null>(CACHE_KEY, null);
-      if (cached && cached.length > 0) {
-        if (isDev) console.log("[Firestore] Cache hit - returning cached patterns");
-        return cached;
-      }
-      if (isDev) console.log("[Firestore] Cache miss - returning local fallback patterns");
-      return LOCAL_FALLBACK;
-    }
-
-    const mappedPatterns: OrigamiPattern[] = querySnapshot.docs.map(doc => {
-      const data = doc.data();
-      
-      const rawSteps = Array.isArray(data.steps) ? data.steps : [];
-      const mappedSteps: OrigamiStep[] = rawSteps.map((s: Record<string, unknown>, idx: number) => {
-        const stepNum = (s.step_number ?? s.stepNumber ?? s.number ?? (idx + 1)) as number;
-        const crease = (s.crease_type ?? s.creaseType ?? s.crease ?? 'None') as OrigamiStep['creaseType'];
-        const rawStepImg = s.imageUrl || s.image_url || s.image || s.url;
-        const stepImg = (typeof rawStepImg === 'string' && rawStepImg.trim().length > 0) ? rawStepImg.trim() : undefined;
-        return {
-          stepNumber: stepNum,
-          step_number: stepNum,
-          title: (s.title as string) || `Step ${idx + 1}`,
-          crease_type: crease,
-          creaseType: crease,
-          instruction: (s.instruction as string) || (s.text as string) || (s.description as string) || '',
-          imageUrl: stepImg,
-          hint: (s.hint as string) || undefined,
-          tip: (s.tip as string) || (s.hint as string) || undefined,
-          warning: (s.warning as string) || undefined,
-          diagramPlaceholder: (s.diagramPlaceholder as string) || (s.diagram_placeholder as string) || undefined,
-        };
-      });
-
-      const steps = mappedSteps.length > 0 ? mappedSteps : undefined;
-      const estimatedTime = Number(data.estimated_time_minutes ?? data.estimatedTimeMinutes ?? data.estimatedTime ?? data.time ?? 10);
-      const paperSize = data.paper_size ?? data.paperSize ?? data.size ?? '15cm x 15cm';
-      const paperTypeRec = data.paper_type_recommendation ?? data.paperTypeRecommendation ?? data.paperType ?? data.paper_type ?? 'Standard Origami Paper';
-      
-      const rawImage = data.thumbnail || data.imageUrl || data.image_url || data.image;
-      const image = (typeof rawImage === 'string' && rawImage.trim().length > 0) ? rawImage.trim() : undefined;
-
-      const DEFAULT_GRADIENT = 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)';
-      const rawPlaceholder = data.imagePlaceholder || data.image_placeholder || data.placeholder || data.gradient;
-      const imagePlaceholder = (typeof rawPlaceholder === 'string' && rawPlaceholder.trim().length > 0) ? rawPlaceholder.trim() : DEFAULT_GRADIENT;
-
-      const totalSteps = Number(data.total_steps ?? data.totalSteps ?? data.stepsCount ?? (steps ? steps.length : 1));
-
-      return {
-        id: doc.id,
-        slug: data.slug || doc.id,
-        title: data.title || '',
-        category: (data.category || 'Traditional') as OrigamiPattern['category'],
-        difficulty: (data.difficulty || 'Intermediate') as OrigamiPattern['difficulty'],
-        estimatedTimeMinutes: estimatedTime,
-        estimated_time_minutes: estimatedTime,
-        totalSteps: totalSteps, 
-        paperSize: paperSize,
-        paper_size: paperSize,
-        paperTypeRecommendation: paperTypeRec,
-        paper_type_recommendation: paperTypeRec,
-        description: data.description || '',
-        tags: Array.isArray(data.tags) ? data.tags : [],
-        isPublished: data.isPublished ?? data.is_published ?? true,
-        isFeatured: data.isFeatured ?? data.is_featured ?? false,
-        imagePlaceholder: imagePlaceholder,
-        imageUrl: image,
-        thumbnail: image,
-        steps,
-      };
-    });
-    
-    // Sort manually client-side to bypass Firestore Composite Index requirement
-    mappedPatterns.sort((a, b) => {
-      const orderA = (querySnapshot.docs.find(d => d.id === a.id)?.data().sortOrder) || 0;
-      const orderB = (querySnapshot.docs.find(d => d.id === b.id)?.data().sortOrder) || 0;
-      return orderA - orderB;
-    });
-
-    // Cache the fresh data
-    storage.setItem(CACHE_KEY, mappedPatterns);
-    if (isDev) console.log(`[Firestore] Successfully fetched and cached ${mappedPatterns.length} patterns`);
-    return mappedPatterns;
-
-  } catch (err: unknown) {
-    const error = err as Error & { code?: string };
-    console.error("[Firestore] Error fetching patterns:", error.message);
-    if (isDev) {
-      console.error("[Firestore] Error details:", {
-        message: error.message,
-        code: error.code,
-        stack: error.stack
-      });
-    }
-    if (error.message?.toLowerCase().includes('network') || error.message?.toLowerCase().includes('offline')) {
-      window.dispatchEvent(new Event('oristep-network-error'));
-    }
-    try {
-      const cached = storage.getItem<OrigamiPattern[] | null>(CACHE_KEY, null);
-      if (cached && cached.length > 0) {
-        if (isDev) console.log("[Firestore] Error fallback - returning cached patterns");
-        return cached;
-      }
-    } catch(e) {
-      console.error("[Firestore] Cache read error during fallback:", e);
-    }
-    if (isDev) console.log("[Firestore] Error fallback - returning local patterns as last resort");
-    return LOCAL_FALLBACK;
+function contentError(operation: string, error: unknown) {
+  console.error(`[Firestore] ${operation} failed`, error);
+  const code = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code) : '';
+  if (!navigator.onLine || code === 'unavailable' || (error instanceof Error && /network|offline|unavailable|timed out/i.test(error.message))) {
+    window.dispatchEvent(new Event('oristep-network-error'));
   }
 }
 
-export async function fetchPatternSteps(patternId: string): Promise<OrigamiStep[]> {
-  const CACHE_KEY = `oristep_cache_steps_${patternId}`;
-  if (isDev) console.log(`[Firestore] Starting fetchPatternSteps() for pattern: ${patternId}`);
-  
-  if (!db) {
-    if (isDev) console.error("[Firestore] Database not initialized for fetchPatternSteps");
-    return [];
-  }
+function cachedPatterns(): OrigamiPattern[] {
+  const cached = storage.getItem<unknown>(CATALOG_KEY, null);
+  if (!Array.isArray(cached)) return [];
+  return cached.flatMap(value => {
+    const data = record(value);
+    const id = text(data.id, data.slug, data.title);
+    return id ? [mapPattern(data, id)] : [];
+  });
+}
 
-  try {
-    await authPromise;
-    // 1. Check if pattern document has embedded steps in Firestore
-    const patternDocRef = doc(db, 'patterns', patternId);
-    const patternSnap = await withTimeout(getDoc(patternDocRef), 10000);
-    if (patternSnap.exists()) {
-      const pData = patternSnap.data();
-      if (Array.isArray(pData.steps) && pData.steps.length > 0) {
-        const mappedEmbeddedSteps: OrigamiStep[] = pData.steps.map((s: Record<string, unknown>, idx: number) => ({
-          stepNumber: (s.step_number ?? s.stepNumber ?? (idx + 1)) as number,
-          step_number: (s.step_number ?? s.stepNumber ?? (idx + 1)) as number,
-          title: (s.title as string) || `Step ${idx + 1}`,
-          crease_type: (s.crease_type ?? s.creaseType ?? 'None') as OrigamiStep['creaseType'],
-          creaseType: (s.crease_type ?? s.creaseType ?? 'None') as OrigamiStep['creaseType'],
-          instruction: (s.instruction as string) || '',
-          imageUrl: (s.imageUrl as string) || (s.image_url as string) || undefined,
-          hint: (s.hint as string) || undefined,
-          tip: (s.tip as string) || (s.hint as string) || undefined,
-          warning: (s.warning as string) || undefined,
-          diagramPlaceholder: (s.diagramPlaceholder as string) || undefined,
-        }));
-        mappedEmbeddedSteps.sort((a, b) => a.stepNumber - b.stepNumber);
-        storage.setItem(CACHE_KEY, mappedEmbeddedSteps);
-        return mappedEmbeddedSteps;
-      }
-    }
-
-    // 2. Query pattern_steps sub-collection as secondary fallback
-    const stepsRef = collection(db, 'pattern_steps');
-    const q = query(stepsRef, where('patternId', '==', patternId));
-    const querySnapshot = await withTimeout(getDocs(q), 10000);
-
-    if (querySnapshot.empty) {
-      if (isDev) console.warn(`[Firestore] No steps found in pattern_steps sub-collection for pattern: ${patternId}`);
-      const cached = storage.getItem<OrigamiStep[] | null>(CACHE_KEY, null);
-      if (cached) {
-        if (isDev) console.log(`[Firestore] Cache hit for steps of pattern: ${patternId}`);
-        return cached;
-      }
-      if (isDev) console.log(`[Firestore] Cache miss for steps of pattern: ${patternId} - returning empty array`);
-      return [];
-    }
-
-    const mappedSteps: OrigamiStep[] = querySnapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        stepNumber: data.step_number ?? data.stepNumber,
-        step_number: data.step_number ?? data.stepNumber,
-        title: data.title,
-        crease_type: data.crease_type ?? data.creaseType ?? 'None',
-        creaseType: data.crease_type ?? data.creaseType ?? 'None',
-        instruction: data.instruction,
-        imageUrl: data.imageUrl || data.image_url || undefined,
-        hint: data.hint || undefined,
-        tip: data.tip || data.hint || undefined,
-        warning: data.warning || undefined,
-        diagramPlaceholder: data.diagramPlaceholder || undefined,
-      };
-    });
-
-    // Sort manually client-side
-    mappedSteps.sort((a, b) => a.stepNumber - b.stepNumber);
-
-    storage.setItem(CACHE_KEY, mappedSteps);
-    return mappedSteps;
-
-  } catch (err: unknown) {
-    const error = err as Error & { code?: string };
-    console.error(`[Firestore] Error fetching steps for pattern ${patternId}:`, error.message);
-    if (isDev) {
-      console.error("[Firestore] Error details:", {
-        message: error.message,
-        code: error.code,
-        stack: error.stack
-      });
-    }
-    if (error.message?.toLowerCase().includes('network') || error.message?.toLowerCase().includes('offline')) {
-      window.dispatchEvent(new Event('oristep-network-error'));
-    }
+export async function fetchPatterns(): Promise<OrigamiPattern[]> {
+  if (db) {
     try {
-      const cached = storage.getItem<OrigamiStep[] | null>(CACHE_KEY, null);
-      if (cached) {
-        if (isDev) console.log(`[Firestore] Error fallback - returning cached steps for pattern: ${patternId}`);
-        return cached;
+      await withTimeout(authPromise, 'Firebase anonymous sign-in', 8500);
+      const snapshot = await withTimeout(getDocs(query(collection(db, 'patterns'))), 'Firestore collection query');
+      window.dispatchEvent(new Event('oristep-network-ok'));
+      if (!snapshot.empty) {
+        const patterns = snapshot.docs.map(document => ({ id: document.id, data: document.data() }))
+          .sort((a, b) => (Number(a.data.sortOrder) || 0) - (Number(b.data.sortOrder) || 0))
+          .map(({ id, data }) => mapPattern(data, id));
+        storage.setItem(CATALOG_KEY, patterns);
+        return patterns;
       }
-    } catch(e) {
-      console.error("[Firestore] Cache read error during steps fallback:", e);
+    } catch (error) {
+      contentError('Catalog refresh', error);
     }
-    if (isDev) console.log(`[Firestore] Error fallback - returning empty array for steps of pattern: ${patternId} (no local fallback)`);
-    return [];
   }
+  const cached = cachedPatterns();
+  return cached.length ? cached : PATTERNS;
+}
+
+export async function fetchPatternSteps(patternId: string): Promise<OrigamiStep[]> {
+  const cacheKey = `oristep_cache_steps_${patternId}`;
+  if (db) {
+    try {
+      await withTimeout(authPromise, 'Firebase anonymous sign-in', 8500);
+      const pattern = await withTimeout(getDoc(doc(db, 'patterns', patternId)), 'Firestore pattern lookup');
+      window.dispatchEvent(new Event('oristep-network-ok'));
+      let steps = mapSteps(pattern.data()?.steps);
+      if (!steps.length) {
+        const request = query(collection(db, 'pattern_steps'), where('patternId', '==', patternId));
+        const snapshot = await withTimeout(getDocs(request), 'Firestore folding steps query');
+        steps = mapSteps(snapshot.docs.map(document => document.data()));
+      }
+      if (steps.length) {
+        storage.setItem(cacheKey, steps);
+        return steps;
+      }
+    } catch (error) {
+      contentError('Folding instructions refresh', error);
+    }
+  }
+  return mapSteps(storage.getItem(cacheKey, null));
 }
 
 export async function fetchPrivacyPolicy(): Promise<string | null> {
   if (!db) return null;
   try {
-    await authPromise;
-    const docId = 'privacy-policy';
-    if (isDev) console.log("[Firestore Fetch] Initiating request for document:", docId);
-    const docRef = doc(db, 'settings', docId);
-    const docSnap = await withTimeout(getDoc(docRef), 10000);
-    if (docSnap.exists()) {
-      if (isDev) console.log("[Firestore Fetch] Success raw data:", docSnap.data());
-      return docSnap.data().content || null;
-    }
-    if (isDev) console.log("[Firestore Fetch] Document does not exist!");
-    return null;
-  } catch (err) {
-    console.error("[Firestore Error] Privacy policy fetch failed:", err);
+    await withTimeout(authPromise, 'Firebase anonymous sign-in', 8500);
+    const snapshot = await withTimeout(getDoc(doc(db, 'settings', 'privacy-policy')), 'Firestore privacy policy lookup');
+    window.dispatchEvent(new Event('oristep-network-ok'));
+    const content: unknown = snapshot.data()?.content;
+    return typeof content === 'string' ? content : null;
+  } catch (error) {
+    contentError('Privacy policy refresh', error);
     return null;
   }
 }
