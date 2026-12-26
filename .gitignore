@@ -3,3 +3,9 @@
 .zcode/
 gui-test-screenshots/
 node_modules/
+
+.idea/
+.vscode/
+*.iml
+.playwright-cli/
+*AUDIT*.md
